@@ -1,4 +1,5 @@
 import "server-only";
+import { createInMemoryAuthStore } from "@/features/auth/in-memory-store";
 import { createInMemoryDomainRepository, type InMemoryDomainRepository } from "@/features/domains/in-memory-repository";
 import { createInMemoryQuizRepository } from "@/features/quiz/in-memory-repository";
 import type { QuizRepository } from "@/features/quiz/repository";
@@ -22,6 +23,7 @@ type Store = {
   tracking: ReturnType<typeof createInMemoryTrackingRepository>;
   purchases: ReturnType<typeof createInMemoryPurchaseStore>;
   templates: TemplateRepository;
+  auth: ReturnType<typeof createInMemoryAuthStore>;
 };
 const globalStore = globalThis as typeof globalThis & { __anzolDevStore?: Store };
 
@@ -34,6 +36,7 @@ export function devMemoryStore(): Store {
       tracking: createInMemoryTrackingRepository(),
       purchases: createInMemoryPurchaseStore(quizzes),
       templates: createInMemoryTemplateRepository(),
+      auth: createInMemoryAuthStore(),
     };
   }
   return globalStore.__anzolDevStore;

@@ -69,11 +69,20 @@ Também dá para subir o arquivo pelo painel do R2 e colar a URL pública no cam
 
 | Host | Comportamento |
 |---|---|
-| `STUDIO_HOST` | Studio; exige `Cf-Access-Jwt-Assertion` válido (team, AUD, RS256, e-mail na allowlist). `/api/webhooks/*` passa sem JWT (auth própria). |
+| `STUDIO_HOST` | Studio; exige sessão (cookie `anzol_studio_session`, e-mail em `STUDIO_ALLOWED_EMAILS`). Sem sessão, página vai para `/entrar` e `/api/studio/*` responde 401. `/api/webhooks/*` passa sem sessão (auth própria). |
 | `BLOCKED_HOSTS` e subdomínios | 404 sempre |
 | Qualquer outro | Runtime: reescrito para `/r/[host]/...`; Studio, webhooks e rotas internas dão 404 |
 
 O bypass de auth (`AUTH_DEV_BYPASS_EMAIL`) só funciona em `next dev` e em previews da Vercel; produção ignora.
+
+## Login do Studio
+
+E-mail + senha, sem e-mail de confirmação. `/entrar` tem "Entrar" e "Criar conta"; só e-mails de `STUDIO_ALLOWED_EMAILS` criam conta (a tela não diz se o e-mail está na lista). Todos veem e editam os mesmos quizzes: a conta não é dona de dados.
+
+- Senha: scrypt (N=2^17, r=8, p=1), mínimo 10 caracteres. Tabela `studio_users` (migration 0007).
+- Sessão: JWT HS256 assinado com `STUDIO_SESSION_SECRET`, cookie httpOnly, `Secure`, `SameSite=Lax`, 30 dias. Cada request confere o e-mail contra a lista.
+- Rate limit (tabela `studio_login_failures`, janela de 15 min): 5 erros por e-mail, 20 por IP; 10 cadastros recusados por IP.
+- Esqueceu a senha ou alguém criou a conta antes do dono: apague a linha em `studio_users` (SQL editor do Supabase) e a pessoa cria de novo.
 
 ## Rastreamento
 
@@ -84,7 +93,7 @@ O bypass de auth (`AUTH_DEV_BYPASS_EMAIL`) só funciona em `next dev` e em previ
 
 ## Webhook Hotmart
 
-`POST https://<STUDIO_HOST>/api/webhooks/hotmart` com `X-HOTMART-HOTTOK` (= `HOTMART_HOTTOK`). No Cloudflare Access, crie a regra **Bypass** só para `/api/webhooks/*`. Idempotente por `order_id` (reembolso/chargeback só atualiza o status). Grava só primeiro nome, cidade e país. O quiz é achado pelo `productId` da oferta publicada.
+`POST https://<STUDIO_HOST>/api/webhooks/hotmart` com `X-HOTMART-HOTTOK` (= `HOTMART_HOTTOK`). Idempotente por `order_id` (reembolso/chargeback só atualiza o status). Grava só primeiro nome, cidade e país. O quiz é achado pelo `productId` da oferta publicada.
 
 ## Funil
 
