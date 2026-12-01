@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Step } from "@/features/steps/schema";
 import { Hex, HttpsUrl, Id, ImageMedia, newId } from "@/features/steps/shared/primitives";
+import { GA4_ID } from "@/features/tracking/ga4-events";
 
 export const SCHEMA_VERSION = 1 as const;
 
@@ -77,7 +78,10 @@ export const QuizDocument = z
       })
       .default({ showProgress: true, allowBack: true, mode: "quiz" }),
     tracking: z
-      .object({ metaPixelId: z.string().regex(/^\d{5,20}$/, "Pixel ID: só números").optional() })
+      .object({
+        metaPixelId: z.string().regex(/^\d{5,20}$/, "Pixel ID: só números").optional(),
+        ga4MeasurementId: GA4_ID.optional(), // Google Analytics 4 (fluxo web), mesmo consentimento do Pixel
+      })
       .default({}),
     steps: z.array(Step).min(1).max(60),
   })
