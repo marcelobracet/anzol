@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { maxSideFor, shrinkImage } from "@/features/media/shrink-image";
 import { signVoiceNoteUploadAction } from "../actions";
 import { Field } from "./fields";
 
@@ -29,11 +30,12 @@ export function R2ImageField({ label, hint, value, quizId, round = false, onChan
 
   async function onFile(file: File | undefined) {
     if (!file || !quizId) return;
-    if (file.size > MAX_IMAGE_BYTES) return setError("Imagem acima de 5 MB");
     setBusy(true);
     setError(undefined);
     try {
-      onChange(await putToR2(quizId, "image", file));
+      const small = await shrinkImage(file, maxSideFor(round));
+      if (small.size > MAX_IMAGE_BYTES) return setError("Imagem acima de 5 MB");
+      onChange(await putToR2(quizId, "image", small));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha no upload");
     } finally {

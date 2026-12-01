@@ -5,6 +5,8 @@ import type { MetaEventName } from "../capi";
 import { isEuLocale } from "../consent";
 import { META_EVENT, type TrackType } from "../event-types";
 import type { LeadErrors } from "../lead";
+import { toGa4Event, type Ga4Event, type Ga4Step } from "../ga4-events";
+import { ga4Send, loadGa4, watchPage } from "./ga4";
 import { loadPixel, pixelTrack } from "./pixel";
 import { fbcFromClick, initialConsent, pixelAllowed, readCookie, readUtm, type ConsentState } from "./utils";
 
@@ -12,7 +14,14 @@ export type TrackExtra = { videoSecond?: number; optionIds?: readonly string[]; 
 export type TrackOutcome = { ok: true } | { ok: false; fieldErrors?: LeadErrors };
 export type TrackFn = (type: TrackType, stepId?: string, extra?: TrackExtra) => Promise<TrackOutcome>;
 
-type Options = { enabled: boolean; locale: string; slug: string | null; pixelId?: string };
+type Options = {
+  enabled: boolean;
+  locale: string;
+  slug: string | null;
+  pixelId?: string;
+  ga4Id?: string;
+  describeStep?: (stepId: string) => Ga4Step | undefined; // tipo e posição do step para o funil no GA4
+};
 
 const CONSENT_KEY = "anzol:consent";
 // Espera a checagem de geo antes do primeiro evento (fbc/fbp e Pixel dependem dela), sem travar o quiz.
@@ -47,10 +56,11 @@ function firstTouchUtm() {
   return utm;
 }
 
-export function useTracker({ enabled, locale, slug, pixelId }: Options) {
+export function useTracker({ enabled, locale, slug, pixelId, ga4Id, describeStep }: Options) {
   const [consent, setConsent] = useState<ConsentState>("pending");
   const consentRef = useRef<ConsentState>("pending");
   const queued = useRef<{ name: MetaEventName; eventId: string }[]>([]);
+  const gaQueued = useRef<Ga4Event[]>([]);
   const [readiness] = useState(() => {
     let resolve = () => {};
     const promise = new Promise<void>((r) => (resolve = r));
@@ -85,6 +95,18 @@ export function useTracker({ enabled, locale, slug, pixelId }: Options) {
     queued.current = [];
   }, [consent, pixelId]);
 
+  // GA4: mesma regra de consentimento do Pixel. Antes da resposta, os eventos esperam na fila.
+  useEffect(() => {
+    if (!enabled || !ga4Id || !pixelAllowed(consent)) {
+      if (consent === "denied") gaQueued.current = [];
+      return;
+    }
+    loadGa4(ga4Id, slug ? { quiz_slug: slug } : {});
+    for (const event of gaQueued.current) ga4Send(event);
+    gaQueued.current = [];
+    return watchPage(ga4Send);
+  }, [enabled, consent, ga4Id, slug]);
+
   const track = useCallback<TrackFn>(
     async (type, stepId, extra) => {
       if (!enabled) return { ok: true };
@@ -95,6 +117,11 @@ export function useTracker({ enabled, locale, slug, pixelId }: Options) {
       if (metaName && pixelId) {
         if (pixelAllowed(state)) pixelTrack(metaName, eventId);
         else if (state === "pending" || state === "ask") queued.current.push({ name: metaName, eventId });
+      }
+      if (ga4Id) {
+        const gaEvent = toGa4Event(type, stepId ? describeStep?.(stepId) : undefined, extra);
+        if (pixelAllowed(state)) ga4Send(gaEvent);
+        else if (state === "pending" || state === "ask") gaQueued.current.push(gaEvent);
       }
       const allowed = pixelAllowed(state);
       const body = {
@@ -127,7 +154,7 @@ export function useTracker({ enabled, locale, slug, pixelId }: Options) {
         return type === "lead" ? { ok: false } : { ok: true };
       }
     },
-    [enabled, slug, pixelId, readiness],
+    [enabled, slug, pixelId, ga4Id, describeStep, readiness],
   );
 
   const choose = useCallback((granted: boolean) => {

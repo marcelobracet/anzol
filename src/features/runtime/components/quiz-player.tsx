@@ -50,7 +50,23 @@ export function QuizPlayer({
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
   const [lead, setLead] = useState<{ firstName?: string }>();
-  const tracker = useTracker({ enabled: Boolean(tracking), locale, slug: tracking?.slug ?? null, pixelId: doc.tracking.metaPixelId });
+  // Ref para `track` não mudar de identidade a cada render (steps é recalculado sempre).
+  const stepsRef = useRef(steps);
+  useEffect(() => {
+    stepsRef.current = steps;
+  });
+  const describeStep = useCallback((stepId: string) => {
+    const index = stepsRef.current.findIndex((s) => s.id === stepId);
+    return index < 0 ? undefined : { id: stepId, type: stepsRef.current[index].type, index };
+  }, []);
+  const tracker = useTracker({
+    enabled: Boolean(tracking),
+    locale,
+    slug: tracking?.slug ?? null,
+    pixelId: doc.tracking.metaPixelId,
+    ga4Id: doc.tracking.ga4MeasurementId,
+    describeStep,
+  });
   const { track } = tracker;
 
   // Um evento por step exibido; quiz_start só na primeira vez da sessão de página.
