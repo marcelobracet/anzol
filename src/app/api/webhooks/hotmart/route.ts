@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
-// Passa pelo Cloudflare Access (bypass só em /api/webhooks/*); a autenticação é o hottok.
+// Fica fora do login do Studio (o proxy libera /api/webhooks/*); a autenticação é o hottok.
 export async function POST(request: NextRequest) {
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ success: false }, { status: 413 });

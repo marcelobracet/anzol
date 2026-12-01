@@ -60,6 +60,21 @@ describe("resolveRoute — Studio", () => {
   });
 });
 
+describe("resolveRoute — login do Studio", () => {
+  const studio = "anzol.marcelobracet.com.br";
+
+  it("/entrar é a única página pública do Studio", () => {
+    expect(route(studio, "/entrar")).toEqual({ kind: "studio-login", rewrite: "/auth/entrar" });
+    expect(route(studio, "/entrar/outra")).toEqual({ kind: "studio", rewrite: "/studio/entrar/outra" });
+  });
+
+  it("a rota interna /auth não abre direto em nenhum host", () => {
+    expect(route(studio, "/auth/entrar")).toEqual({ kind: "not-found" });
+    expect(route("oferta.example.com", "/auth/entrar")).toEqual({ kind: "not-found" });
+    expect(route("oferta.example.com", "/entrar")).toEqual({ kind: "runtime", rewrite: "/r/oferta.example.com/entrar" });
+  });
+});
+
 describe("resolveRoute — domínio pessoal", () => {
   it("marcelobracet.com.br nunca serve nada", () => {
     expect(route("marcelobracet.com.br", "/")).toEqual({ kind: "not-found" });

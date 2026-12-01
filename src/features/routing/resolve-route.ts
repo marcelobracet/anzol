@@ -6,6 +6,7 @@ export type RoutingConfig = {
 
 export type RouteDecision =
   | { kind: "studio"; rewrite: string | null }
+  | { kind: "studio-login"; rewrite: string } // única página do Studio aberta sem sessão
   | { kind: "webhook" }
   | { kind: "runtime"; rewrite: string }
   | { kind: "runtime-api" }
@@ -28,17 +29,20 @@ const startsWithSegment = (pathname: string, prefix: string) =>
 const isBlocked = (host: string, blocked: readonly string[]) =>
   blocked.some((b) => host === b || host.endsWith(`.${b}`));
 
+export const STUDIO_LOGIN_PATH = "/entrar";
+
 function resolveStudio(pathname: string): RouteDecision {
+  if (pathname === STUDIO_LOGIN_PATH) return { kind: "studio-login", rewrite: "/auth/entrar" };
   if (startsWithSegment(pathname, "/api/webhooks")) return { kind: "webhook" };
   if (startsWithSegment(pathname, "/api/studio")) return { kind: "studio", rewrite: null };
-  if (startsWithSegment(pathname, "/api") || startsWithSegment(pathname, "/r")) return NOT_FOUND;
+  if (["/api", "/r", "/auth"].some((p) => startsWithSegment(pathname, p))) return NOT_FOUND;
   if (startsWithSegment(pathname, "/studio")) return { kind: "studio", rewrite: null };
   return { kind: "studio", rewrite: pathname === "/" ? "/studio" : `/studio${pathname}` };
 }
 
 function resolveRuntime(host: string, pathname: string): RouteDecision {
   if (RUNTIME_API_PATHS.includes(pathname)) return { kind: "runtime-api" };
-  const internal = ["/api", "/studio", "/r"].some((p) => startsWithSegment(pathname, p));
+  const internal = ["/api", "/studio", "/r", "/auth"].some((p) => startsWithSegment(pathname, p));
   if (internal) return NOT_FOUND;
   return { kind: "runtime", rewrite: pathname === "/" ? `/r/${host}` : `/r/${host}${pathname}` };
 }
