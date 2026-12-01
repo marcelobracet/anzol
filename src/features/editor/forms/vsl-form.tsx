@@ -1,5 +1,6 @@
 "use client";
 
+import { CTA_ANIMATIONS, CTA_ANIMATION_LABELS } from "@/features/steps/vsl/cta-style";
 import type { BannerStyle, PauseScreen, UnmuteButton, VslStep } from "@/features/steps/vsl/schema";
 import { DurationField } from "../components/duration-field";
 import { CheckboxField, NumberField, OptionalColorField, SelectField, TextField } from "../components/fields";
@@ -54,6 +55,8 @@ const UNMUTE_ANIMATIONS: { value: UnmuteButton["animation"]; label: string }[] =
   { value: "shake", label: "Balançar" },
   { value: "none", label: "Parado" },
 ];
+
+const ANIMATION_OPTIONS = CTA_ANIMATIONS.map((value) => ({ value, label: CTA_ANIMATION_LABELS[value] }));
 
 export function VslForm({ step, onChange, issues, offers, quizId, cloudName }: StepFormProps<VslStep>) {
   const set = (patch: Partial<VslStep>) => onChange({ ...step, ...patch });
@@ -156,6 +159,12 @@ export function VslForm({ step, onChange, issues, offers, quizId, cloudName }: S
         onChange={(showAt) => set({ cta: { ...cta, showAt } })}
         error={errorAt(issues, "cta", "showAt")}
       />
+      <CheckboxField
+        label="Botão fixo no rodapé (sempre à vista, não só abaixo do vídeo)"
+        checked={cta.sticky}
+        onChange={(sticky) => set({ cta: { ...cta, sticky } })}
+      />
+      <SelectField label="Animação do botão" value={cta.animation} options={ANIMATION_OPTIONS} onChange={(animation) => set({ cta: { ...cta, animation } })} />
       <h3 className="text-sm font-semibold">Toast de compras</h3>
       <CheckboxField label="Mostrar compras reais recentes" checked={toast.enabled} onChange={(enabled) => set({ toast: { ...toast, enabled } })} />
       {toast.enabled && (

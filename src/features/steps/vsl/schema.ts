@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CTA_ANIMATIONS } from "./cta-style";
 import { LiveViewers } from "./live-viewers";
 import { Hex, Id, ImageMedia, StepBase, Text, VideoMedia } from "../shared/primitives";
 
@@ -60,7 +61,13 @@ export const VslStep = StepBase.extend({
   progressBar: z
     .object({ enabled: z.boolean().default(true), k: z.number().min(1).max(10).default(3) })
     .default({ enabled: true, k: 3 }),
-  cta: z.object({ label: Text.min(1), showAt: z.number().int().min(0), offerId: Id }),
+  cta: z.object({
+    label: Text.min(1),
+    showAt: z.number().int().min(0),
+    offerId: Id,
+    sticky: z.boolean().default(true), // preso ao rodapé da tela, sempre à vista (e não só abaixo do vídeo)
+    animation: z.enum(CTA_ANIMATIONS).default("pulse"),
+  }),
   // Alimentado só pela tabela purchases; sem compras, não renderiza.
   toast: z
     .object({
