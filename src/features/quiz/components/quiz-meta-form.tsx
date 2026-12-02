@@ -14,12 +14,13 @@ type Props = {
   successMessage?: string;
   // Só na criação: começar de um template.
   templates?: { id: string; name: string; builtIn: boolean }[];
+  defaultTemplateId?: string;
 };
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function QuizMetaForm({ action, defaults, submitLabel, successMessage, templates }: Props) {
+export function QuizMetaForm({ action, defaults, submitLabel, successMessage, templates, defaultTemplateId }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
 
   return (
@@ -51,7 +52,7 @@ export function QuizMetaForm({ action, defaults, submitLabel, successMessage, te
       {templates && (
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor="templateId">Começar de</Label>
-          <select id="templateId" name="templateId" className={selectClass} defaultValue="">
+          <select id="templateId" name="templateId" className={selectClass} defaultValue={defaultTemplateId ?? ""}>
             <option value="">Quiz em branco</option>
             {templates.map((t) => (
               <option key={t.id} value={t.id}>

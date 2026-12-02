@@ -251,6 +251,12 @@ export default async function StudioHome({
               action={createQuizAction}
               submitLabel="Criar quiz"
               templates={templates}
+              defaultTemplateId={
+                typeof params.template === "string" &&
+                templates.some((t) => t.id === params.template)
+                  ? params.template
+                  : undefined
+              }
             />
           </CardContent>
         </Card>
