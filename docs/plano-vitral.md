@@ -29,7 +29,7 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 - [x] Versão vista gravada em todo evento (validada no servidor) e na compra pelo `xcod`.
 - [x] Variante também como parâmetro no GA4 e no Meta (`ab_variant` no Pixel, na CAPI, no GA4 e no Purchase).
 - [ ] Teste no meio do fluxo (ponto de divisão dentro da versão). Depende de desvios no schema/player/editor: combinar com o Marcelo.
-- [ ] Diagrama de fluxo (Sankey) por etapa, versão e caminho na tela de Funil, com placar do teste (entra na fase 5).
+- [x] Diagrama de fluxo por etapa e versão na tela de Funil, com placar do teste (chance de ser a melhor, PR #33).
 
 ## Fase 3 — Mapa e captura do Studio
 
@@ -39,9 +39,9 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 
 ## Fase 4 — Marca e fundações
 
-- [ ] 2 ou 3 direções de marca para escolha (cor, tipografia, tom, raio, espaçamento). Skills: `brandkit`, `design:design-system`, `design:ux-copy`.
-- [ ] Aplicar nos tokens de `src/app/globals.css` e nos componentes de `src/components/ui/`.
-- [ ] Eliminar as cores avulsas fora dos tokens.
+- [x] 3 direções de marca; escolhida a Direção 3 · Linha (cobalto + âmbar só para dinheiro, Manrope + Inter).
+- [x] Aplicar nos tokens de `src/app/globals.css`, escopados em `.studio` (PR #35).
+- [x] Eliminar as cores avulsas fora dos tokens (aviso, sucesso, dinheiro).
 
 ## Fase 5 — Telas de dados no visual novo
 
@@ -50,8 +50,8 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 
 ## Fase 6 — Telas restantes
 
-- [ ] Lista de quizzes, configurações, versões, templates, login.
-- [ ] Editor do quiz, combinado com o Marcelo.
+- [ ] Lista de quizzes, configurações, versões, templates, login. Feito: lista em cartões, abas comuns do quiz e logo no login (PR #36); falta o miolo de configurações, versões e templates.
+- [x] Editor do quiz, combinado com o Marcelo: etapa de Blocos com card por resposta, modelos e arrastar na prévia (PRs #34 e #37).
 
 ## Fase 7 — Eventos que faltam
 
