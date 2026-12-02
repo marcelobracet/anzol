@@ -94,6 +94,10 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
                 <div className="flex h-32 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
                   Imagem: escolha no painel
                 </div>
+              ) : block.type === "voiceNote" && !block.voiceNote.audio ? (
+                <div className="flex h-16 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
+                  Áudio do WhatsApp: envie o áudio no painel
+                </div>
               ) : (
                 <BlockView block={block} ctx={ctx} cloudName={cloudName} />
               )}

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, Media, RichText, StepBase, Text } from "../shared/primitives";
+import { Id, Media, RichText, StepBase, Text, VoiceNote } from "../shared/primitives";
 
 // Ícones dos cards (desenhados no runtime com lucide). Lista curta para o editor ficar simples.
 export const BLOCK_ICONS = ["sparkles", "heart", "sun", "droplet", "leaf", "smile", "check", "star", "clock", "shield"] as const;
@@ -24,6 +24,8 @@ export const Block = z.discriminatedUnion("type", [
   z.object({ id: Id, type: z.literal("quote"), text: Text.min(1), author: Text.optional() }),
   z.object({ id: Id, type: z.literal("timeline"), items: z.array(Text.min(1)).min(1).max(8) }),
   z.object({ id: Id, type: z.literal("media"), media: Media.optional(), caption: Text.optional() }),
+  // Áudio estilo WhatsApp: o mesmo das etapas Informação e Resultado. Sem áudio, a página não mostra nada.
+  z.object({ id: Id, type: z.literal("voiceNote"), voiceNote: VoiceNote }),
 ]);
 export type Block = z.infer<typeof Block>;
 export type BlockType = Block["type"];
