@@ -25,7 +25,7 @@ const isEnd = (key: string) => key === "checkout" || key === "purchase";
  * Fluxo etapa a etapa, uma raia por variante, mesma escala para todas.
  * A largura da barra é quantas pessoas chegaram; a faixa clara até a barra seguinte mostra quem seguiu.
  */
-export function FlowChart({ lanes }: { lanes: FlowLane[] }) {
+export function FlowChart({ lanes, numbered = true }: { lanes: FlowLane[]; numbered?: boolean }) {
   const rowsCount = Math.max(...lanes.map((l) => l.rows.length));
   const laneW = (WIDTH - LABEL_W) / lanes.length;
   const barMax = laneW - 70; // espaço para o número à direita
@@ -75,7 +75,7 @@ export function FlowChart({ lanes }: { lanes: FlowLane[] }) {
       {labels.map((row, i) => (
         <text key={row.key} x={0} y={TOP + i * ROW + BAR - 3} className={`text-[11px] ${isEnd(row.key) ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}>
           <title>{row.label}</title>
-          {isEnd(row.key) ? clip(chartLabel(row.label), 30) : `${i + 1}. ${clip(chartLabel(row.label), 28)}`}
+          {isEnd(row.key) || !numbered ? clip(chartLabel(row.label), 32) : `${i + 1}. ${clip(chartLabel(row.label), 28)}`}
         </text>
       ))}
     </svg>
