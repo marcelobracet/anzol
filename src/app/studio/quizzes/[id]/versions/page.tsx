@@ -4,6 +4,9 @@ import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
+import { domainService } from "@/features/domains/server";
+import { ExperimentPanel } from "@/features/experiments/components/experiment-panel";
+import { experimentService } from "@/features/experiments/server";
 import { quizService } from "@/features/quiz/server";
 import { restoreToDraftAction, rollbackAction } from "@/features/versions/actions";
 
@@ -17,7 +20,11 @@ export default async function VersionsPage({ params }: PageProps<"/studio/quizze
   if (!z.uuid().safeParse(id).success) notFound();
   const quiz = await quizService().findById(id);
   if (!quiz || quiz.status === "archived") notFound();
-  const versions = await quizService().listVersions(id);
+  const [versions, running, hosts] = await Promise.all([
+    quizService().listVersions(id),
+    experimentService().running(id),
+    domainService().hostsForQuiz(id),
+  ]);
 
   return (
     <div className="mx-auto grid max-w-3xl gap-6 px-4 py-8">
@@ -28,6 +35,7 @@ export default async function VersionsPage({ params }: PageProps<"/studio/quizze
           Cada publicação congela uma versão. “Colocar no ar” volta a publicação para ela na hora, sem mexer no rascunho.
         </p>
       </div>
+      {quiz.status === "published" && <ExperimentPanel quizId={quiz.id} versions={versions} running={running} hosts={hosts} />}
       {versions.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhuma versão publicada ainda.</p>
       ) : (

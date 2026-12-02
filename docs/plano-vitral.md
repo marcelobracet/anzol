@@ -24,9 +24,12 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 
 ## Fase 2 — Experimento A/B no servidor
 
-- [ ] Definir variantes no Anzol (quiz + VSL, só quiz, só VSL) apontando para quizzes ou modos.
-- [ ] Sorteio fixo por visitante no servidor (cookie), uma campanha para todas as variantes.
-- [ ] Variante gravada em todo evento e em toda compra.
+- [x] Variantes = versões publicadas do quiz (2 ou 3, com peso), iniciadas e encerradas na tela de Versões. Migration `0009_experiments.sql`.
+- [x] Sorteio fixo por visitante (cookie `anzol_vid`, token no caminho interno, página segue em cache); `?ab=X` força a variante.
+- [x] Versão vista gravada em todo evento (validada no servidor) e na compra pelo `xcod`.
+- [ ] Variante também como parâmetro no GA4 e no Meta.
+- [ ] Teste no meio do fluxo (ponto de divisão dentro da versão). Depende de desvios no schema/player/editor: combinar com o Marcelo.
+- [ ] Diagrama de fluxo (Sankey) por etapa, versão e caminho na tela de Funil, com placar do teste (entra na fase 5).
 
 ## Fase 3 — Mapa e captura do Studio
 

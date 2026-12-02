@@ -44,7 +44,7 @@ export type CheckoutSession = {
 };
 
 export type TrackDeps = {
-  loadQuiz: (host: string, slug: string | null) => Promise<PublishedQuiz | null>;
+  loadQuiz: (host: string, slug: string | null, versionId?: string) => Promise<PublishedQuiz | null>;
   repo: {
     /** false quando o event_id já existe (retry): nada mais é feito. */
     insertEvent: (event: StoredEvent) => Promise<boolean>;
@@ -109,7 +109,7 @@ export function createTrackService(deps: TrackDeps) {
       if (!parsed.success) return invalid("Evento inválido");
       const request = parsed.data;
 
-      const quiz = await deps.loadQuiz(input.host, request.slug);
+      const quiz = await deps.loadQuiz(input.host, request.slug, request.versionId);
       if (!quiz) return { success: false, status: 404, error: "Quiz não encontrado" };
       const step = request.stepId ? quiz.document.steps.find((s) => s.id === request.stepId) : undefined;
       if (request.stepId && !step) return invalid("Step inexistente");

@@ -10,6 +10,8 @@ export type PublishedQuiz = {
   versionId: string;
   versionNumber: number;
   document: QuizDocument;
+  // Presente quando o visitante caiu numa variante de um teste A/B rodando.
+  variant?: { experimentId: string; key: string };
 };
 
 export interface PublishedQuizSource {
