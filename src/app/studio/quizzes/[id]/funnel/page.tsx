@@ -5,12 +5,17 @@ import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { buildEngagement, type Engagement } from "@/features/dashboard/engagement";
+import { ExperimentScoreboard } from "@/features/dashboard/components/experiment-scoreboard";
+import { FlowChart } from "@/features/dashboard/components/flow-chart";
+import { buildLane, type FlowLane } from "@/features/dashboard/flow";
 import { buildFunnel } from "@/features/dashboard/funnel";
+import { experimentService } from "@/features/experiments/server";
+import type { Experiment } from "@/features/experiments/schema";
 import { parseFunnelQuery } from "@/features/dashboard/query";
 import { RetentionCard } from "@/features/dashboard/components/retention-card";
 import { buildRetention } from "@/features/dashboard/retention";
 import { loadDepth } from "@/features/dashboard/responses";
-import { loadFunnelStats, loadRetentionStats } from "@/features/dashboard/stats";
+import { loadFunnelStats, loadRetentionStats, loadVersionStats } from "@/features/dashboard/stats";
 import { quizService } from "@/features/quiz/server";
 import { playableSteps } from "@/features/runtime/engine";
 
@@ -27,7 +32,9 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
   if (!quiz || quiz.status === "archived") notFound();
 
   await connection(); // o período depende da hora atual: sempre no request
-  const query = parseFunnelQuery(await searchParams, new Date());
+  const sp = await searchParams;
+  const now = new Date();
+  const query = parseFunnelQuery(sp, now);
   const version = quiz.publishedVersionId ? await quizService().findVersion(quiz.publishedVersionId) : null;
 
   const header = (
@@ -67,8 +74,27 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
       ? [{ step: s, retention: buildRetention(retentionStats[s.id] ?? [], { views: vslViews(s.id), ctaAt: s.cta.showAt }) }]
       : [],
   );
-  const link = (patch: Partial<{ range: number; scope: string }>) =>
-    `?${new URLSearchParams({ range: String(patch.range ?? query.days), scope: patch.scope ?? query.scope })}`;
+  // Teste A/B: o escolhido em ?exp=, senão o que está rodando. ?exp=none mostra só o fluxo do período.
+  const experiments: Experiment[] = await experimentService().list(quiz.id).catch(() => []);
+  const expParam = typeof sp.exp === "string" ? sp.exp : undefined;
+  const experiment = expParam === "none" ? null : (experiments.find((e) => e.id === expParam) ?? experiments.find((e) => e.status === "running") ?? null);
+  const expRange = experiment ? { from: experiment.startedAt, to: experiment.stoppedAt ?? now.toISOString() } : null;
+  const expDays = expRange ? (new Date(expRange.to).getTime() - new Date(expRange.from).getTime()) / 86_400_000 : 0;
+  const lanes: FlowLane[] = experiment && expRange
+    ? await Promise.all(
+        experiment.variants.map(async (v) => {
+          const [ver, st] = await Promise.all([quizService().findVersion(v.versionId), loadVersionStats(quiz.id, v.versionId, expRange)]);
+          return buildLane({ key: v.key, label: v.label, versionNumber: ver?.versionNumber ?? null, steps: ver ? playableSteps(ver.document) : [], counts: st.counts, purchases: st.purchases });
+        }),
+      )
+    : [buildLane({ key: "all", label: query.scope === "current" ? `Versão ${version.versionNumber}` : "Todas as versões", versionNumber: null, steps, counts: stats.counts, purchases: stats.purchases })];
+
+  const link = (patch: Partial<{ range: number; scope: string; exp: string }>) => {
+    const params = new URLSearchParams({ range: String(patch.range ?? query.days), scope: patch.scope ?? query.scope });
+    const exp = patch.exp ?? expParam;
+    if (exp) params.set("exp", exp);
+    return `?${params}`;
+  };
   const chip = (active: boolean) => `rounded-md border px-2.5 py-1 text-sm ${active ? "bg-foreground text-background" : "bg-background hover:bg-muted"}`;
 
   const summary = [
@@ -137,6 +163,33 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
             .join(" · ")}
         </p>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{experiment ? `Fluxo do teste A/B · ${experiment.name}` : "Fluxo das pessoas"}</CardTitle>
+          {experiments.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              {experiments.map((e) => (
+                <Link key={e.id} href={link({ exp: e.id })} className={chip(experiment?.id === e.id)}>
+                  {e.name}{e.status === "running" ? " · rodando" : ""}
+                </Link>
+              ))}
+              <Link href={link({ exp: "none" })} className={chip(!experiment)}>Sem teste</Link>
+            </div>
+          )}
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {experiment && (
+            <p className="text-xs text-muted-foreground">
+              Período do teste: desde {new Date(experiment.startedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+              {experiment.stoppedAt ? ` até ${new Date(experiment.stoppedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : " (rodando)"}. O filtro de dias acima não se aplica aqui.
+            </p>
+          )}
+          {experiment && <ExperimentScoreboard lanes={lanes} days={expDays} />}
+          <FlowChart lanes={lanes} />
+          <p className="text-xs text-muted-foreground">Passe o mouse numa barra para ver pessoas, % do início e queda vs a etapa anterior. Em vermelho, quedas de 30% ou mais.</p>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>Etapas (sessões únicas)</CardTitle></CardHeader>

@@ -106,3 +106,34 @@ export async function loadRetentionStats(quizId: string, filter: Filter): Promis
     })),
   );
 }
+
+/** Funil de uma versão (variante do teste A/B): eventos da versão e compras ligadas a ela pelo xcod. */
+export async function loadVersionStats(quizId: string, versionId: string, range: { from: string; to: string }): Promise<FunnelStats> {
+  if (devMemoryEnabled()) return devStats(quizId, { versionId, ...range });
+  const db = supabaseAdmin();
+  const [events, purchases] = await Promise.all([
+    db.rpc("funnel_stats", { p_quiz_id: quizId, p_version_id: versionId, p_from: range.from, p_to: range.to }),
+    db
+      .from("purchases")
+      .select("amount, currency")
+      .eq("quiz_id", quizId)
+      .eq("version_id", versionId)
+      .eq("status", "approved")
+      .gte("created_at", range.from)
+      .lt("created_at", range.to),
+  ]);
+  if (events.error) throw new Error(`Supabase funnel_stats: ${events.error.message}`);
+  if (purchases.error) throw new Error(`Supabase purchases: ${purchases.error.message}`);
+  const revenue = new Map<string, number>();
+  for (const p of purchases.data ?? []) {
+    if (p.currency && p.amount != null) revenue.set(p.currency, (revenue.get(p.currency) ?? 0) + Number(p.amount));
+  }
+  return {
+    counts: (events.data ?? []).map((r: { type: string; step_id: string | null; sessions: number }) => ({
+      type: r.type,
+      stepId: r.step_id,
+      sessions: Number(r.sessions),
+    })),
+    purchases: { count: purchases.data?.length ?? 0, revenue: [...revenue].map(([currency, amount]) => ({ currency, amount })) },
+  };
+}
