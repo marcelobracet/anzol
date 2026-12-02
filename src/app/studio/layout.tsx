@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { logOutAction } from "@/features/auth/actions";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { parseThemePref, THEME_COOKIE } from "@/features/studio-theme/theme-pref";
 import { ThemeToggle } from "@/features/studio-theme/theme-toggle";
@@ -9,7 +10,7 @@ import "../globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
-// Studio é privado e sempre lê o JWT do request: renderiza bloqueando, sem static shell.
+// Studio é privado e sempre lê o cookie de sessão do request: renderiza bloqueando, sem static shell.
 export const instant = false;
 
 export const metadata: Metadata = {
@@ -47,6 +48,9 @@ export default async function StudioLayout({ children }: LayoutProps<"/studio">)
               <div className="flex min-w-0 items-center gap-3">
                 <span className="hidden truncate text-sm text-muted-foreground md:inline">{email}</span>
                 <ThemeToggle initial={theme} />
+                <form action={logOutAction}>
+                  <button type="submit" className="text-sm text-muted-foreground hover:text-foreground">Sair</button>
+                </form>
               </div>
             </div>
           </header>

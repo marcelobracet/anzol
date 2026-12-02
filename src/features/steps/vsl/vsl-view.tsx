@@ -2,10 +2,10 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { goToCheckout } from "@/features/checkout/go-to-checkout";
-import { QuizButton } from "@/features/runtime/components/quiz-button";
 import { t } from "@/features/runtime/i18n";
 import { interpolate } from "@/features/runtime/interpolate";
 import type { StepViewProps } from "../step-view-props";
+import { CtaBar } from "./cta-bar";
 import { formatDuration } from "./duration";
 import { LiveViewersBadge } from "./live-viewers-badge";
 import { ctaVisible, toastWindowOpen } from "./progress";
@@ -48,15 +48,17 @@ export function VslView({ step, ctx, runtime, cloudName }: StepViewProps<VslStep
         )}
       </div>
       {showCta && offer && (
-        <div className="mx-auto mt-6 w-full max-w-md">
-          <QuizButton className="animate-in fade-in zoom-in-95 bg-[var(--q-accent)]! text-lg text-[var(--q-on-accent)]!" onClick={() => {
-              void runtime.track("checkout_click", step.id);
-              goToCheckout(offer, runtime.embedded);
-            }}>
-            {interpolate(step.cta.label, ctx)}
-          </QuizButton>
-          {runtime.embedded && <p className="mt-1 text-center text-xs opacity-60">No ar, aparece aos {formatDuration(step.cta.showAt)} de vídeo assistido.</p>}
-        </div>
+        <CtaBar
+          sticky={step.cta.sticky}
+          animation={step.cta.animation}
+          onClick={() => {
+            void runtime.track("checkout_click", step.id);
+            goToCheckout(offer, runtime.embedded);
+          }}
+          note={runtime.embedded && <p className="mt-1 text-center text-xs opacity-60">No ar, aparece aos {formatDuration(step.cta.showAt)} de vídeo assistido.</p>}
+        >
+          {interpolate(step.cta.label, ctx)}
+        </CtaBar>
       )}
       {runtime.purchasesEndpoint && toastWindowOpen(watched, step.cta.showAt, step.toast) && (
         <PurchaseToast endpoint={runtime.purchasesEndpoint} windowHours={step.toast.windowHours} locale={runtime.locale} />

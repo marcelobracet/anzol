@@ -11,11 +11,12 @@ const csv = z
   );
 
 const AuthEnvSchema = z.object({
-  CF_ACCESS_TEAM_DOMAIN: z.url(), // ex.: https://meutime.cloudflareaccess.com
-  CF_ACCESS_AUD: z.string().min(10),
+  // Quem pode criar conta e entrar no Studio. Tirar um e-mail daqui corta o acesso na hora.
   STUDIO_ALLOWED_EMAILS: csv.refine((list) => list.length > 0, "Defina ao menos um e-mail"),
+  // Assina o cookie de sessão. Gere com: openssl rand -base64 48
+  STUDIO_SESSION_SECRET: z.string().min(32),
   // Só tem efeito fora de produção (ver resolveDevBypass).
-  AUTH_DEV_BYPASS_EMAIL: z.email().optional(),
+  AUTH_DEV_BYPASS_EMAIL: z.preprocess((v) => (v === "" ? undefined : v), z.email().optional()), // vazio = sem bypass
 });
 
 const RoutingEnvSchema = z.object({

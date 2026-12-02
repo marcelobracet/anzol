@@ -4,7 +4,7 @@ import { databaseEnv } from "@/lib/env";
 
 let client: SupabaseClient | null = null;
 
-// Service role: só no servidor. Sem Supabase Auth; quem autentica é o Cloudflare Access.
+// Service role: só no servidor. Sem Supabase Auth; o login do Studio é próprio (features/auth).
 export function supabaseAdmin(): SupabaseClient {
   if (client) return client;
   const env = databaseEnv();

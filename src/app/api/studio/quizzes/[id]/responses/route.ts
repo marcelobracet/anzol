@@ -9,7 +9,7 @@ import { playableSteps } from "@/features/runtime/engine";
 const BATCH = 500;
 const MAX_ROWS = 10_000;
 
-// CSV das respostas (Studio, atrás do Cloudflare Access). Mesmos filtros da página de respostas.
+// CSV das respostas (Studio, exige sessão). Mesmos filtros da página de respostas.
 export async function GET(request: Request, { params }: RouteContext<"/api/studio/quizzes/[id]/responses">) {
   await requireStudioUser();
   const { id } = await params;

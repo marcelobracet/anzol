@@ -157,3 +157,31 @@
 @media (prefers-reduced-motion: reduce) {
   [class*="q-anim-"] { animation: none; }
 }
+
+/* Animações do botão de compra da VSL (cta.animation). Leves: chamam atenção sem atrapalhar a leitura.
+   As que mexem de tempos em tempos ficam paradas a maior parte do ciclo. */
+@theme {
+  --animate-cta-pulse: cta-pulse 2s ease-in-out infinite;
+  --animate-cta-glow: cta-glow 2.2s ease-in-out infinite;
+  --animate-cta-shake: cta-shake 4s ease-in-out infinite;
+  --animate-cta-bounce: cta-bounce 3s ease-in-out infinite;
+}
+@keyframes cta-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes cta-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--q-accent) 55%, transparent); }
+  70% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--q-accent) 0%, transparent); }
+}
+@keyframes cta-shake {
+  0%, 80%, 100% { transform: translateX(0); }
+  83%, 89%, 95% { transform: translateX(-4px); }
+  86%, 92% { transform: translateX(4px); }
+}
+@keyframes cta-bounce {
+  0%, 70%, 100% { transform: translateY(0); }
+  78% { transform: translateY(-6px); }
+  86% { transform: translateY(0); }
+  92% { transform: translateY(-3px); }
+}

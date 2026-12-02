@@ -138,6 +138,14 @@ export function ThemeForm({ theme, settings, onTheme, onSettings, tracking, onTr
         onChange={(v) => onTracking({ ...tracking, metaPixelId: v.trim() || undefined })}
         error={errorAt(issues, "tracking", "metaPixelId")}
       />
+      <TextField
+        label="Google Analytics 4 (ID de medição)"
+        hint="G-XXXXXXXXXX do fluxo web. Funil por step, lead, checkout, retenção da VSL, scroll e erros. Na UE, só após consentimento."
+        maxLength={20}
+        value={tracking.ga4MeasurementId}
+        onChange={(v) => onTracking({ ...tracking, ga4MeasurementId: v.trim().toUpperCase() || undefined })}
+        error={errorAt(issues, "tracking", "ga4MeasurementId")}
+      />
     </div>
   );
 }
