@@ -3,10 +3,41 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, Eye, EyeOff, GripVertical, Trash2 } from "lucide-react";
+import {
+  AtSign,
+  CircleCheck,
+  CircleHelp,
+  Copy,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Hourglass,
+  Info,
+  LayoutGrid,
+  Loader,
+  Play,
+  Plus,
+  Star,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
 import type { Step } from "@/features/steps/schema";
+import type { StepType } from "@/features/steps/schema";
 import { ADDABLE_STEP_TYPES, OFFER_STEP_TYPES, STEP_TYPE_LABELS, type AddableStepType } from "../document-ops";
+
+// Ícone por tipo de etapa: o mesmo na lista e no menu de adicionar.
+export const STEP_TYPE_ICONS: Record<StepType, LucideIcon> = {
+  question: CircleHelp,
+  info: Info,
+  socialProof: Star,
+  loading: Loader,
+  leadForm: AtSign,
+  result: CircleCheck,
+  blocks: LayoutGrid,
+  vsl: Play,
+  offerTimer: Hourglass,
+};
 
 type Props = {
   steps: Step[];
@@ -29,6 +60,7 @@ function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
   canRemove: boolean;
 } & Pick<Props, "onSelect" | "onDuplicate" | "onRemove" | "onToggleHidden">) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
+  const Icon = STEP_TYPE_ICONS[step.type];
   const icon = "rounded p-1.5 lg:p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30";
 
   return (
@@ -42,12 +74,23 @@ function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
       <button type="button" className="cursor-grab touch-none p-1 text-muted-foreground" aria-label="Arrastar" {...attributes} {...listeners}>
         <GripVertical className="size-4" />
       </button>
-      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => actions.onSelect(step.id)}>
-        <span className="block truncate font-medium">
-          {index + 1}. {step.name}
-          {invalid && <span className="ml-1 text-destructive" title="Campos com erro">●</span>}
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => actions.onSelect(step.id)}>
+        <span
+          className={`grid size-7 shrink-0 place-items-center rounded-md ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+          aria-hidden
+        >
+          <Icon className="size-3.5" />
         </span>
-        <span className="block text-xs text-muted-foreground">{STEP_TYPE_LABELS[step.type]}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">
+            {index + 1}. {step.name}
+            {invalid && <span className="ml-1 text-destructive" title="Campos com erro">●</span>}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {STEP_TYPE_LABELS[step.type]}
+            {step.hidden && " · oculta"}
+          </span>
+        </span>
       </button>
       <span className="flex [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
         <button type="button" className={icon} onClick={() => actions.onToggleHidden(step.id)} aria-label={step.hidden ? "Mostrar" : "Ocultar"}>
@@ -77,10 +120,10 @@ export function StepList({ steps, selectedId, invalidIds, hasOffers, onSelect, o
   };
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={steps.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-          <ol className="grid gap-1.5">
+          <ol className="grid grid-cols-1 gap-1.5">
             {steps.map((step, index) => (
               <StepRow
                 key={step.id}
@@ -97,26 +140,44 @@ export function StepList({ steps, selectedId, invalidIds, hasOffers, onSelect, o
         </SortableContext>
       </DndContext>
       {adding ? (
-        <div className="grid grid-cols-2 gap-1.5">
-          {ADDABLE_STEP_TYPES.map((type) => (
-            <button
-              key={type}
-              type="button"
-              disabled={OFFER_STEP_TYPES.has(type) && !hasOffers}
-              title={OFFER_STEP_TYPES.has(type) && !hasOffers ? "Crie uma oferta primeiro" : undefined}
-              className="rounded-md border bg-background px-2 py-1.5 text-xs hover:bg-muted disabled:opacity-40"
-              onClick={() => {
-                onAdd(type);
-                setAdding(false);
-              }}
-            >
-              {STEP_TYPE_LABELS[type]}
+        <div className="grid gap-2 rounded-lg border bg-background p-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-semibold text-muted-foreground">Nova etapa</span>
+            <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAdding(false)}>
+              Cancelar
             </button>
-          ))}
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {ADDABLE_STEP_TYPES.map((type) => {
+              const Icon = STEP_TYPE_ICONS[type];
+              const locked = OFFER_STEP_TYPES.has(type) && !hasOffers;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  disabled={locked}
+                  title={locked ? "Crie uma oferta primeiro" : undefined}
+                  className="grid justify-items-center gap-1 rounded-md border px-1 py-2 text-center text-[11px] leading-tight hover:border-primary hover:bg-muted disabled:opacity-40 disabled:hover:border-border disabled:hover:bg-transparent"
+                  onClick={() => {
+                    onAdd(type);
+                    setAdding(false);
+                  }}
+                >
+                  <Icon className="size-4 text-muted-foreground" aria-hidden />
+                  {STEP_TYPE_LABELS[type]}
+                </button>
+              );
+            })}
+          </div>
+          {!hasOffers && <p className="px-1 text-[11px] text-muted-foreground">VSL e Oferta com prazo pedem uma oferta criada antes.</p>}
         </div>
       ) : (
-        <button type="button" className="rounded-lg border border-dashed py-2 text-sm hover:bg-muted" onClick={() => setAdding(true)}>
-          + Adicionar step
+        <button
+          type="button"
+          className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={() => setAdding(true)}
+        >
+          <Plus className="size-4" /> Adicionar etapa
         </button>
       )}
     </div>

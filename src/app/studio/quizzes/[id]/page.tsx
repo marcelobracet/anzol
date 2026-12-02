@@ -16,7 +16,8 @@ export default async function QuizEditorPage({ params }: PageProps<"/studio/quiz
   const quiz = await quizService().findById(id);
   if (!quiz || quiz.status === "archived") notFound();
 
-  const domains = await domainService().listForQuiz(id);
+  const [domains, versions] = await Promise.all([domainService().listForQuiz(id), quizService().listVersions(id)]);
+  const nextVersion = Math.max(0, ...versions.map((v) => v.versionNumber)) + 1;
   const live = quiz.status === "published" ? domains[0] : undefined;
   const liveUrl = live ? `https://${live.host}${live.isDefault ? "/" : `/${quiz.slug}`}` : null;
 
@@ -24,6 +25,7 @@ export default async function QuizEditorPage({ params }: PageProps<"/studio/quiz
   return (
     <QuizEditor
       quiz={{ id: quiz.id, name: quiz.name, locale: quiz.locale, status: quiz.status, draftDocument: quiz.draftDocument, draftRevision: quiz.draftRevision }}
+      nextVersion={nextVersion}
       liveUrl={liveUrl}
       cloudName={media.CLOUDINARY_CLOUD_NAME}
       bunnyHost={media.BUNNY_CDN_HOST}
