@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "./kit";
 import { formatDuration } from "@/features/steps/vsl/duration";
 import type { Retention } from "../retention";
 
@@ -14,11 +14,8 @@ export function RetentionCard({ title, retention, ctaAt }: Props) {
   const lastSecond = points.at(-1)?.second ?? 0;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Retenção do vídeo · {title}</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-5">
+    <Panel title={`Retenção do vídeo · ${title}`}>
+      <div className="grid gap-5">
         {retention.starts === 0 ? (
           <p className="text-sm text-muted-foreground">
             Ainda sem dados. A retenção começa a contar quando alguém toca no vídeo para ouvir
@@ -38,7 +35,7 @@ export function RetentionCard({ title, retention, ctaAt }: Props) {
                 <p className="text-sm font-medium">Onde mais gente sai</p>
                 <ol className="grid gap-1.5 text-sm">
                   {retention.drops.map((d) => (
-                    <li key={d.from} className="flex items-baseline justify-between gap-3 rounded-md bg-muted/60 px-3 py-2">
+                    <li key={d.from} className="flex items-baseline justify-between gap-3 rounded-lg bg-muted/60 px-3 py-2">
                       <span>
                         Entre {formatDuration(d.from)} e {formatDuration(d.to)}
                       </span>
@@ -52,8 +49,8 @@ export function RetentionCard({ title, retention, ctaAt }: Props) {
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }
 

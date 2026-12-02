@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Chip, chipClass, Kpi, Notice, ShareBar } from "@/features/dashboard/components/kit";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { CUTS, cutLabel, parseSegment } from "@/features/dashboard/breakdown";
 import { answerLabels, buildAnswerReport, buildEngagement } from "@/features/dashboard/engagement";
@@ -62,19 +62,18 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
   const qs = (patch: Record<string, string | number>) =>
     `?${new URLSearchParams({ range: String(query.days), scope: query.scope, ...(search ? { q: search } : {}), ...(segment ? { cut: segment.cut, seg: segment.value } : {}), ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])) })}`;
   const clearSegment = `?${new URLSearchParams({ range: String(query.days), scope: query.scope, ...(search ? { q: search } : {}) })}`;
-  const chip = (active: boolean) => `rounded-md border px-2.5 py-1 text-sm ${active ? "bg-foreground text-background" : "bg-background hover:bg-muted"}`;
 
   if (!data) {
     return (
       <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8">
         {header}
-        <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
+        <Notice>
           {segment ? (
             <>Filtro por grupo indisponível: aplique a migração <code>0013_respostas_cortes.sql</code> no Supabase. <Link href={clearSegment} className="underline">Ver todas as respostas</Link></>
           ) : (
             <>Respostas indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase. As respostas passam a ser gravadas a partir do deploy desta versão.</>
           )}
-        </p>
+        </Notice>
       </div>
     );
   }
@@ -90,67 +89,56 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
 
       <div className="flex flex-wrap items-center gap-2">
         {[7, 30, 90].map((d) => (
-          <Link key={d} href={qs({ range: d, page: 1 })} className={chip(query.days === d)}>{d} dias</Link>
+          <Chip key={d} href={qs({ range: d, page: 1 })} active={query.days === d}>{d} dias</Chip>
         ))}
-        <span className="mx-2 h-5 w-px bg-border" />
-        <Link href={qs({ scope: "current", page: 1 })} className={chip(query.scope === "current")}>Versão {version.versionNumber}</Link>
-        <Link href={qs({ scope: "all", page: 1 })} className={chip(query.scope === "all")}>Todas as versões</Link>
-        <a href={`/api/studio/quizzes/${quiz.id}/responses${qs({})}`} className={`${chip(false)} ml-auto`}>Exportar CSV</a>
+        <span className="mx-1 h-5 w-px bg-border" />
+        <Chip href={qs({ scope: "current", page: 1 })} active={query.scope === "current"}>Versão {version.versionNumber}</Chip>
+        <Chip href={qs({ scope: "all", page: 1 })} active={query.scope === "all"}>Todas as versões</Chip>
+        <a href={`/api/studio/quizzes/${quiz.id}/responses${qs({})}`} className={`${chipClass(false)} ml-auto`}>Exportar CSV</a>
       </div>
       {segment && <SegmentBanner segment={segment} clearHref={clearSegment} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ["Visitantes", engagement.visitors.toLocaleString("pt-BR"), "Acessaram o funil"],
-          ["Leads adquiridos", engagement.interacted.toLocaleString("pt-BR"), "Iniciaram alguma interação"],
-          ["Taxa de interação", pct(engagement.interactionRate), "Visitantes que interagiram"],
-          ["Leads qualificados", engagement.qualified.toLocaleString("pt-BR"), "+50% das etapas"],
-        ].map(([label, value, hint]) => (
-          <Card key={label} size="sm">
-            <CardContent>
-              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</p>
-              <p className="text-3xl font-semibold tabular-nums">{value}</p>
-              <p className="text-xs text-muted-foreground">{hint}</p>
-            </CardContent>
-          </Card>
-        ))}
+        <Kpi label="Visitantes" value={engagement.visitors.toLocaleString("pt-BR")} hint="Acessaram o funil" />
+        <Kpi label="Interagiram" value={engagement.interacted.toLocaleString("pt-BR")} hint="Iniciaram alguma interação" />
+        <Kpi label="Taxa de interação" value={pct(engagement.interactionRate)} hint="Visitantes que interagiram" />
+        <Kpi label="Qualificados" value={engagement.qualified.toLocaleString("pt-BR")} hint="+50% das etapas" />
       </div>
 
       <section className="grid gap-3">
-        <h2 className="text-lg font-semibold">Respostas por pergunta</h2>
+        <h2 className="font-heading text-lg font-bold">Respostas por pergunta</h2>
         {report.length === 0 && <p className="text-sm text-muted-foreground">Este quiz não tem perguntas.</p>}
         <div className="grid gap-3 md:grid-cols-2">
           {report.map((q) => (
-            <Card key={q.stepId}>
-              <CardHeader>
-                <CardTitle className="text-base">{q.title}</CardTitle>
+            <div key={q.stepId} className="grid content-start gap-3 rounded-xl border bg-card p-5">
+              <div>
+                <h3 className="font-heading font-bold leading-snug">{q.title}</h3>
                 <p className="text-xs text-muted-foreground">
                   {q.answered.toLocaleString("pt-BR")} responderam{q.multiple ? " · escolha múltipla (a soma passa de 100%)" : ""}
                 </p>
-              </CardHeader>
-              <CardContent>
-                <ul className="grid gap-2">
-                  {q.options.map((o) => (
+              </div>
+              <ul className="grid gap-2.5">
+                {q.options.map((o) => {
+                  const top = o.sessions > 0 && o.sessions === Math.max(...q.options.map((x) => x.sessions));
+                  return (
                     <li key={o.id} className="grid gap-1">
                       <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <span>{o.label}</span>
+                        <span className={top ? "font-semibold" : ""}>{o.label}</span>
                         <span className="tabular-nums text-muted-foreground">{o.sessions.toLocaleString("pt-BR")} · {pct(o.share)}</span>
                       </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-primary" style={{ width: pct(o.share) }} />
-                      </div>
+                      <ShareBar share={o.share} strong={top} />
                     </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+                  );
+                })}
+              </ul>
+            </div>
           ))}
         </div>
       </section>
 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold">Pessoas ({responses.total.toLocaleString("pt-BR")})</h2>
+          <h2 className="font-heading text-lg font-bold">Pessoas ({responses.total.toLocaleString("pt-BR")})</h2>
           <form className="flex gap-2" action="">
             <input type="hidden" name="range" value={query.days} />
             <input type="hidden" name="scope" value={query.scope} />
@@ -158,21 +146,21 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
               name="q"
               defaultValue={search}
               placeholder="Pesquisar nome, e-mail ou telefone"
-              className="h-9 w-64 rounded-md border bg-background px-3 text-sm"
+              className="h-9 w-64 rounded-lg border bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
-            <button className="h-9 rounded-md border bg-background px-3 text-sm hover:bg-muted">Buscar</button>
+            <button className="h-9 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">Buscar</button>
           </form>
         </div>
 
         {responses.rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma resposta no período{search ? " para essa busca" : ""}.</p>
+          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nenhuma resposta no período{search ? " para essa busca" : ""}.</p>
         ) : (
           <ul className="grid gap-2">
             {responses.rows.map((r) => {
               const answers = answerLabels(steps, r.answers);
               const origin = [r.utm.utm_campaign, r.utm.utm_content].filter(Boolean).join(" · ");
               return (
-                <li key={r.sessionId} className="rounded-lg border bg-background p-3 text-sm">
+                <li key={r.sessionId} className="rounded-xl border bg-card p-4 text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-medium">
                       {r.lead?.name || r.lead?.email || "Anônimo"}
@@ -204,9 +192,9 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
 
         {pages > 1 && (
           <div className="flex items-center justify-between text-sm">
-            {page > 1 ? <Link href={qs({ page: page - 1 })} className={chip(false)}>← Anteriores</Link> : <span />}
+            {page > 1 ? <Link href={qs({ page: page - 1 })} className={chipClass(false)}>← Anteriores</Link> : <span />}
             <span className="text-muted-foreground">Página {page} de {pages}</span>
-            {page < pages ? <Link href={qs({ page: page + 1 })} className={chip(false)}>Próximas →</Link> : <span />}
+            {page < pages ? <Link href={qs({ page: page + 1 })} className={chipClass(false)}>Próximas →</Link> : <span />}
           </div>
         )}
       </section>
@@ -220,7 +208,7 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
 
 function SegmentBanner({ segment, clearHref }: { segment: { cut: keyof typeof CUTS; value: string }; clearHref: string }) {
   return (
-    <p className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-accent px-3 py-2 text-sm text-accent-foreground">
+    <p className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-accent px-3 py-2 text-sm text-accent-foreground">
       Só pessoas de <strong>{CUTS[segment.cut].label.toLowerCase()}: {cutLabel(segment.cut, segment.value)}</strong>
       <Link href={clearHref} className="ml-auto underline underline-offset-2">Ver todas</Link>
     </p>

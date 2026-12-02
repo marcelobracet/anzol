@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { buildBreakdown, CUTS, parseCut, type BreakdownRow, type Cut } from "@/features/dashboard/breakdown";
 import { BreakdownTable } from "@/features/dashboard/components/breakdown-table";
@@ -10,7 +9,8 @@ import { buildEngagement, type Engagement } from "@/features/dashboard/engagemen
 import { ExperimentScoreboard } from "@/features/dashboard/components/experiment-scoreboard";
 import { FlowChart } from "@/features/dashboard/components/flow-chart";
 import { buildLane, type FlowLane } from "@/features/dashboard/flow";
-import { buildFunnel } from "@/features/dashboard/funnel";
+import { biggestDrops, buildFunnel } from "@/features/dashboard/funnel";
+import { Chip, Kpi, Notice, Panel } from "@/features/dashboard/components/kit";
 import { experimentService } from "@/features/experiments/server";
 import type { Experiment } from "@/features/experiments/schema";
 import { parseFunnelQuery } from "@/features/dashboard/query";
@@ -108,152 +108,115 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
     if (nextCut) params.set("cut", nextCut);
     return `?${params}`;
   };
-  const chip = (active: boolean) => `rounded-md border px-2.5 py-1 text-sm ${active ? "bg-foreground text-background" : "bg-background hover:bg-muted"}`;
-
-  const summary = [
-    ["Visitantes", funnel.summary.visitors.toLocaleString("pt-BR")],
-    ["Leads (formulário)", funnel.summary.leads.toLocaleString("pt-BR")],
-    ["Cliques no checkout", funnel.summary.checkouts.toLocaleString("pt-BR")],
-    ["Compras", funnel.summary.purchases.toLocaleString("pt-BR")],
-    ["Conversão", pct(funnel.summary.conversion)],
-  ];
+  const money = stats.purchases.revenue.map((r) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: r.currency }).format(r.amount)).join(" · ");
+  const ofVisitors = (n: number) => `${pct(funnel.summary.visitors ? n / funnel.summary.visitors : 0)} dos visitantes`;
+  const drops = biggestDrops(funnel.rows);
+  const nf = (n: number) => n.toLocaleString("pt-BR");
+  const tz = { timeZone: "America/Sao_Paulo" } as const;
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-6 px-4 py-8">
+    <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8">
       {header}
       <div className="flex flex-wrap items-center gap-2">
         {[7, 30, 90].map((d) => (
-          <Link key={d} href={link({ range: d })} className={chip(query.days === d)}>{d} dias</Link>
+          <Chip key={d} href={link({ range: d })} active={query.days === d}>{d} dias</Chip>
         ))}
-        <span className="mx-2 h-5 w-px bg-border" />
-        <Link href={link({ scope: "current" })} className={chip(query.scope === "current")}>Versão {version.versionNumber}</Link>
-        <Link href={link({ scope: "all" })} className={chip(query.scope === "all")}>Todas as versões</Link>
+        <span className="mx-1 h-5 w-px bg-border" />
+        <Chip href={link({ scope: "current" })} active={query.scope === "current"}>Versão {version.versionNumber}</Chip>
+        <Chip href={link({ scope: "all" })} active={query.scope === "all"}>Todas as versões</Chip>
+        <Link href={`/quizzes/${quiz.id}/responses${link({})}`} className="ml-auto text-sm font-medium text-primary underline-offset-2 hover:underline">
+          Ver respostas →
+        </Link>
       </div>
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Kpi label="Visitantes" value={nf(funnel.summary.visitors)} hint="Abriram a primeira etapa" />
+        {engagement ? (
+          <>
+            <Kpi label="Interagiram" value={nf(engagement.interacted)} hint={`${pct(engagement.interactionRate)} dos visitantes`} />
+            <Kpi label="Qualificados" value={nf(engagement.qualified)} hint={`+50% das etapas · ${pct(engagement.qualifiedRate)}`} />
+          </>
+        ) : (
+          <Kpi label="Leads (formulário)" value={nf(funnel.summary.leads)} hint={ofVisitors(funnel.summary.leads)} />
+        )}
+        <Kpi label="Checkout" value={nf(funnel.summary.checkouts)} hint={ofVisitors(funnel.summary.checkouts)} />
+        <Kpi label="Compras" value={nf(funnel.summary.purchases)} hint={<>{pct(funnel.summary.conversion)} de conversão{money && <> · <span className="font-semibold text-foreground">{money}</span></>}</>} tone="money" />
+      </div>
       {engagement ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            ["Visitantes", engagement.visitors.toLocaleString("pt-BR"), "Acessaram o funil"],
-            ["Leads adquiridos", engagement.interacted.toLocaleString("pt-BR"), "Iniciaram alguma interação com o funil"],
-            ["Taxa de interação", pct(engagement.interactionRate), "Visitantes que interagiram com o funil"],
-            ["Leads qualificados", engagement.qualified.toLocaleString("pt-BR"), `+50% das etapas · ${pct(engagement.qualifiedRate)} dos visitantes`],
-          ].map(([label, value, hint]) => (
-            <Card key={label} size="sm">
-              <CardContent>
-                <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</p>
-                <p className="text-3xl font-semibold tabular-nums">{value}</p>
-                <p className="text-xs text-muted-foreground">{hint}</p>
-              </CardContent>
-            </Card>
-          ))}
-          <p className="col-span-full text-xs text-muted-foreground">
-            Fluxos completos (chegaram à última etapa): {engagement.completed.toLocaleString("pt-BR")} · {pct(engagement.completedRate)}.{" "}
-            <Link href={`/quizzes/${quiz.id}/responses${link({})}`} className="underline">Ver respostas das pessoas →</Link>
-          </p>
-        </div>
+        <p className="-mt-3 text-xs text-muted-foreground">
+          Chegaram à última etapa: {nf(engagement.completed)} · {pct(engagement.completedRate)}. Leads do formulário: {nf(funnel.summary.leads)}.
+        </p>
       ) : (
-        <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
-          Indicadores de interação indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase.
-        </p>
+        <Notice>Indicadores de interação indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase.</Notice>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {summary.map(([label, value]) => (
-          <Card key={label} size="sm">
-            <CardContent>
-              <p className="text-xs text-muted-foreground">{label}</p>
-              <p className="text-2xl font-semibold tabular-nums">{value}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {stats.purchases.revenue.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          Receita aprovada:{" "}
-          {stats.purchases.revenue
-            .map((r) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: r.currency }).format(r.amount))
-            .join(" · ")}
-        </p>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{experiment ? `Fluxo do teste A/B · ${experiment.name}` : "Fluxo das pessoas"}</CardTitle>
-          {experiments.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-2">
-              {experiments.map((e) => (
-                <Link key={e.id} href={link({ exp: e.id })} className={chip(experiment?.id === e.id)}>
-                  {e.name}{e.status === "running" ? " · rodando" : ""}
-                </Link>
-              ))}
-              <Link href={link({ exp: "none" })} className={chip(!experiment)}>Sem teste</Link>
-            </div>
-          )}
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          {experiment && (
-            <p className="text-xs text-muted-foreground">
-              Período do teste: desde {new Date(experiment.startedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
-              {experiment.stoppedAt ? ` até ${new Date(experiment.stoppedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : " (rodando)"}. O filtro de dias acima não se aplica aqui.
-            </p>
-          )}
-          {experiment && <ExperimentScoreboard lanes={lanes} days={expDays} />}
-          <FlowChart lanes={lanes} />
-          <p className="text-xs text-muted-foreground">Passe o mouse numa barra para ver pessoas, % do início e queda vs a etapa anterior. Em vermelho, quedas de 30% ou mais.</p>
-        </CardContent>
-      </Card>
-
-      <Card id="cortes" className="scroll-mt-20">
-        <CardHeader>
-          <CardTitle>Por {CUTS[cut].label.toLowerCase()}</CardTitle>
-          <div className="flex flex-wrap items-center gap-2 pt-2" role="group" aria-label="Cortar o funil por">
-            {(Object.keys(CUTS) as Cut[]).map((c) => (
-              <Link key={c} href={`${link({ cut: c })}#cortes`} scroll={false} className={chip(cut === c)} aria-current={cut === c ? "true" : undefined}>
-                {CUTS[c].label}
-              </Link>
-            ))}
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          {breakdown ? (
-            <BreakdownTable
-              rows={breakdown}
-              cutLabel={CUTS[cut].label}
-              rowHref={(value) => `/quizzes/${quiz.id}/responses?${new URLSearchParams({ range: String(query.days), scope: query.scope, cut, seg: value })}`}
-            />
-          ) : (
-            <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
-              Cortes indisponíveis: aplique a migração <code>0011_funil_cortes.sql</code> no Supabase.
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Cada sessão conta no grupo do primeiro acesso (UTM do primeiro toque). Compras só aparecem nos cortes de UTM, que vêm junto com a compra. Clique num grupo para ver as respostas só dele.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><CardTitle>Etapas (sessões únicas)</CardTitle></CardHeader>
-        <CardContent>
-          <ol className="grid gap-3">
-            {funnel.rows.map((row) => (
-              <li key={row.key} className="grid gap-1">
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="font-medium">{row.label}</span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {row.sessions.toLocaleString("pt-BR")} · {pct(row.fromStart)}
-                    {row.dropFromPrevious > 0 && <span className="ml-2 text-destructive">−{pct(row.dropFromPrevious)}</span>}
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary" style={{ width: pct(row.fromStart) }} />
-                </div>
+      {drops.length > 0 && (
+        <Panel title="Onde as pessoas saem" description="As etapas que mais perdem gente em relação à anterior.">
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {drops.map((d, i) => (
+              <li key={d.key} className="grid content-start gap-1 rounded-lg border p-3">
+                <span className="text-xs font-semibold text-muted-foreground">#{i + 1}</span>
+                <span className="font-medium leading-snug">{d.label}</span>
+                <span className="text-sm tabular-nums">
+                  <span className="font-semibold text-destructive">−{nf(d.lost)} pessoas</span>
+                  <span className="text-muted-foreground"> · {pct(d.drop)} de queda</span>
+                </span>
+                <span className="truncate text-xs text-muted-foreground">depois de “{d.from}”</span>
               </li>
             ))}
           </ol>
-        </CardContent>
-      </Card>
+        </Panel>
+      )}
+
+      <Panel
+        title={experiment ? `Fluxo do teste A/B · ${experiment.name}` : "Fluxo das pessoas"}
+        description={
+          experiment
+            ? `Desde ${new Date(experiment.startedAt).toLocaleString("pt-BR", tz)}${experiment.stoppedAt ? ` até ${new Date(experiment.stoppedAt).toLocaleString("pt-BR", tz)}` : " (rodando)"}. O filtro de dias não se aplica aqui.`
+            : "Quantas pessoas chegaram a cada etapa, até o checkout e a compra."
+        }
+        actions={
+          experiments.length > 0 && (
+            <>
+              {experiments.map((e) => (
+                <Chip key={e.id} href={link({ exp: e.id })} active={experiment?.id === e.id}>
+                  {e.name}{e.status === "running" ? " · rodando" : ""}
+                </Chip>
+              ))}
+              <Chip href={link({ exp: "none" })} active={!experiment}>Sem teste</Chip>
+            </>
+          )
+        }
+      >
+        {experiment && <ExperimentScoreboard lanes={lanes} days={expDays} />}
+        <div className={funnel.rows.length > 18 ? "max-h-[36rem] overflow-y-auto pr-1" : ""}>
+          <FlowChart lanes={lanes} />
+        </div>
+        <p className="text-xs text-muted-foreground">Passe o mouse numa barra para ver pessoas, % do início e queda vs a etapa anterior. Em vermelho, quedas de 30% ou mais.</p>
+      </Panel>
+
+      <Panel
+        id="cortes"
+        title={`Por ${CUTS[cut].label.toLowerCase()}`}
+        description="Clique num grupo para ver as respostas só dele."
+        actions={(Object.keys(CUTS) as Cut[]).map((c) => (
+          <Chip key={c} href={`${link({ cut: c })}#cortes`} scroll={false} active={cut === c}>{CUTS[c].label}</Chip>
+        ))}
+      >
+        {breakdown ? (
+          <BreakdownTable
+            rows={breakdown}
+            cutLabel={CUTS[cut].label}
+            rowHref={(value) => `/quizzes/${quiz.id}/responses?${new URLSearchParams({ range: String(query.days), scope: query.scope, cut, seg: value })}`}
+          />
+        ) : (
+          <Notice>Cortes indisponíveis: aplique a migração <code>0011_funil_cortes.sql</code> no Supabase.</Notice>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Cada sessão conta no grupo do primeiro acesso (UTM do primeiro toque). Compras só aparecem nos cortes de UTM, que vêm junto com a compra.
+        </p>
+      </Panel>
+
       {retentions.map(({ step, retention }) => (
         <RetentionCard key={step.id} title={step.name} retention={retention} ctaAt={step.cta.showAt} />
       ))}

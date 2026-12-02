@@ -41,3 +41,15 @@ export function buildFunnel(steps: Step[], counts: EventCount[], purchases: { co
     },
   };
 }
+
+export type Drop = { key: string; label: string; from: string; lost: number; drop: number };
+
+// Onde mais gente sai: etapas do quiz com mais pessoas perdidas vs a anterior (empate: maior %).
+export function biggestDrops(rows: FunnelRow[], limit = 3): Drop[] {
+  return rows
+    .slice(1)
+    .map((row, i) => ({ key: row.key, label: row.label, from: rows[i].label, lost: rows[i].sessions - row.sessions, drop: row.dropFromPrevious }))
+    .filter((d) => d.lost > 0 && d.key !== "purchase")
+    .sort((a, b) => b.lost - a.lost || b.drop - a.drop)
+    .slice(0, limit);
+}

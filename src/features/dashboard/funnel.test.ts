@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoDocument } from "@/features/runtime/demo-document";
 import { playableSteps } from "@/features/runtime/engine";
-import { buildFunnel } from "./funnel";
+import { biggestDrops, buildFunnel } from "./funnel";
 
 const steps = playableSteps(demoDocument());
 const counts = [
@@ -40,5 +40,16 @@ describe("buildFunnel", () => {
     const empty = buildFunnel(steps, [], { count: 0 });
     expect(empty.summary.conversion).toBe(0);
     expect(empty.rows.every((r) => r.fromStart === 0 && r.dropFromPrevious === 0)).toBe(true);
+  });
+});
+
+describe("biggestDrops", () => {
+  const row = (key: string, sessions: number, dropFromPrevious = 0) => ({ key, label: key, sessions, fromStart: 0, dropFromPrevious });
+  it("ordena por pessoas perdidas e ignora compras", () => {
+    const rows = [row("s1", 100), row("s2", 60, 0.4), row("s3", 50, 0.17), row("checkout", 10, 0.8), row("purchase", 0, 1)];
+    expect(biggestDrops(rows, 2).map((d) => [d.key, d.lost, d.from])).toEqual([["checkout", 40, "s3"], ["s2", 40, "s1"]]);
+  });
+  it("sem queda devolve vazio", () => {
+    expect(biggestDrops([row("s1", 5), row("s2", 5)])).toEqual([]);
   });
 });
