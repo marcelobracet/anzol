@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { responsesCsv } from "@/features/dashboard/csv";
+import { parseSegment } from "@/features/dashboard/breakdown";
 import { parseFunnelQuery } from "@/features/dashboard/query";
 import { loadResponses, type ResponseRow } from "@/features/dashboard/responses";
 import { quizService } from "@/features/quiz/server";
@@ -21,7 +22,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/studi
   const url = new URL(request.url);
   const query = parseFunnelQuery(Object.fromEntries(url.searchParams), new Date());
   const search = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
-  const filter = { versionId: query.scope === "current" ? version.id : null, from: query.from, to: query.to };
+  const filter = { versionId: query.scope === "current" ? version.id : null, from: query.from, to: query.to, segment: parseSegment(Object.fromEntries(url.searchParams)) };
 
   const rows: ResponseRow[] = [];
   for (let offset = 0; offset < MAX_ROWS; offset += BATCH) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "@/features/steps/schema";
-import { buildBreakdown, cutLabel, parseCut, type BreakdownCount } from "./breakdown";
+import { buildBreakdown, cutLabel, parseCut, parseSegment, type BreakdownCount } from "./breakdown";
 
 const steps = [{ id: "s1", type: "info", name: "Início", title: "Oi", ctaLabel: "Ir", hidden: false }] as Step[];
 const row = (value: string, type: string, sessions: number, stepId: string | null = null): BreakdownCount => ({ value, type, stepId, sessions });
@@ -42,5 +42,17 @@ describe("cutLabel e parseCut", () => {
     expect(parseCut("utm_content")).toBe("utm_content");
     expect(parseCut("foo")).toBeNull();
     expect(parseCut(["device"])).toBeNull();
+  });
+});
+
+describe("parseSegment", () => {
+  it("lê corte e grupo da URL", () => {
+    expect(parseSegment({ cut: "device", seg: "mobile" })).toEqual({ cut: "device", value: "mobile" });
+    expect(parseSegment({ cut: "country", seg: "" })).toEqual({ cut: "country", value: "" });
+  });
+  it("ignora corte inválido, grupo ausente e Outros", () => {
+    expect(parseSegment({ cut: "foo", seg: "x" })).toBeNull();
+    expect(parseSegment({ cut: "device" })).toBeNull();
+    expect(parseSegment({ cut: "device", seg: "__outros" })).toBeNull();
   });
 });

@@ -217,14 +217,18 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
         </CardHeader>
         <CardContent className="grid gap-3">
           {breakdown ? (
-            <BreakdownTable rows={breakdown} cutLabel={CUTS[cut].label} />
+            <BreakdownTable
+              rows={breakdown}
+              cutLabel={CUTS[cut].label}
+              rowHref={(value) => `/quizzes/${quiz.id}/responses?${new URLSearchParams({ range: String(query.days), scope: query.scope, cut, seg: value })}`}
+            />
           ) : (
             <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
               Cortes indisponíveis: aplique a migração <code>0011_funil_cortes.sql</code> no Supabase.
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            Cada sessão conta no grupo do primeiro acesso (UTM do primeiro toque). Compras só aparecem nos cortes de UTM, que vêm junto com a compra.
+            Cada sessão conta no grupo do primeiro acesso (UTM do primeiro toque). Compras só aparecem nos cortes de UTM, que vêm junto com a compra. Clique num grupo para ver as respostas só dele.
           </p>
         </CardContent>
       </Card>

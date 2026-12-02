@@ -149,6 +149,16 @@ const CUT_FIELD = {
 } satisfies Record<Cut, (e: DevEvent) => string | null | undefined>;
 type DevEvent = ReturnType<typeof devMemoryStore>["tracking"]["events"][number];
 
+/** Em dev: valor do corte de cada sessão (pelo primeiro evento). */
+export function devSessionValues(quizId: string, versionId: string | null, cut: Cut): Map<string, string> {
+  const valueOf = new Map<string, string>();
+  for (const e of devMemoryStore().tracking.events) {
+    if (e.quizId !== quizId || (versionId && e.versionId !== versionId) || valueOf.has(e.sessionId)) continue;
+    valueOf.set(e.sessionId, CUT_FIELD[cut](e) ?? "");
+  }
+  return valueOf;
+}
+
 function devBreakdown(quizId: string, { versionId }: Filter, cut: Cut): BreakdownCount[] {
   const events = devMemoryStore().tracking.events.filter((e) => e.quizId === quizId && (!versionId || e.versionId === versionId));
   const valueOf = new Map<string, string>();
