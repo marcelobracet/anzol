@@ -33,8 +33,8 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 
 ## Fase 3 — Mapa e captura do Studio
 
-- [ ] Capturar todas as telas (claro/escuro, 1440/768, estados vazios e de erro).
-- [ ] Inventário de problemas por tela (`design:design-critique`, `design:accessibility-review`) em `docs/studio-inventario.md`.
+- [x] Capturar todas as telas (claro/escuro, 1440/768, estados vazios e de erro).
+- [x] Inventário de problemas por tela (`design:design-critique`, `design:accessibility-review`) em `docs/studio-inventario.md`.
 - [ ] Publicar o inventário para o time revisar.
 
 ## Fase 4 — Marca e fundações
