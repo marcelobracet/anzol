@@ -113,7 +113,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
           </p>
         </div>
       ) : (
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
           Indicadores de interação indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase.
         </p>
       )}

@@ -1,14 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Inter, Manrope } from "next/font/google";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { Logo } from "@/components/brand/logo";
 import { logOutAction } from "@/features/auth/actions";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { parseThemePref, THEME_COOKIE } from "@/features/studio-theme/theme-pref";
 import { ThemeToggle } from "@/features/studio-theme/theme-toggle";
 import "../globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], weight: ["600", "700", "800"] });
 
 // Studio é privado e sempre lê o cookie de sessão do request: renderiza bloqueando, sem static shell.
 export const instant = false;
@@ -33,16 +35,16 @@ export default async function StudioLayout({ children }: LayoutProps<"/studio">)
     <html
       lang="pt-BR"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${themeClass} h-full antialiased`}
+      className={`studio ${inter.variable} ${manrope.variable} ${themeClass} h-full antialiased`}
       style={theme === "system" ? undefined : { colorScheme: theme }}
     >
       <head>{theme === "system" && <script dangerouslySetInnerHTML={{ __html: SYSTEM_THEME_SCRIPT }} />}</head>
-      <body className={`${geistSans.className} min-h-full`}>
-        <div className="min-h-dvh bg-muted/30">
+      <body className={`${inter.className} min-h-full`}>
+        <div className="min-h-dvh bg-canvas">
           <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-4">
               <nav className="flex min-w-0 items-center gap-4 sm:gap-5">
-                <Link href="/" className="shrink-0 font-semibold tracking-tight">Anzol Studio</Link>
+                <Link href="/" className="shrink-0" aria-label="Anzol Studio, início"><Logo suffix="Studio" /></Link>
                 <Link href="/templates" className="text-sm text-muted-foreground hover:text-foreground">Templates</Link>
               </nav>
               <div className="flex min-w-0 items-center gap-3">

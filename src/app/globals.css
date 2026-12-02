@@ -39,6 +39,12 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-canvas: var(--canvas);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-border: var(--warning-border);
+  --color-success: var(--success);
+  --color-money: var(--money);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -117,7 +123,77 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Marca do Studio (Direção 3 · Linha). Só vale dentro de .studio: o runtime dos quizzes segue o tema de cada quiz.
+   Cobalto é ação; âmbar (--money) só para dinheiro e vitória. */
+.studio {
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-manrope);
+  --canvas: #eef1f6;
+  --background: #ffffff;
+  --foreground: #0e1525;
+  --card: #ffffff;
+  --card-foreground: #0e1525;
+  --popover: #ffffff;
+  --popover-foreground: #0e1525;
+  --primary: #2d5bff;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f5f9;
+  --secondary-foreground: #0e1525;
+  --muted: #f3f5f9;
+  --muted-foreground: #5a6478;
+  --accent: #e8ecff;
+  --accent-foreground: #1f44cc;
+  --destructive: #d92d20;
+  --border: #d9dee7;
+  --input: #d9dee7;
+  --ring: #2d5bff;
+  --warning: #9a4d00;
+  --warning-surface: #fff4e5;
+  --warning-border: #f5c58a;
+  --success: #0f7b4c;
+  --money: #ffb020;
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #8b5cf6;
+  --chart-5: #5a6478;
+  --radius: 0.75rem;
+}
+
+.studio.dark {
+  --canvas: #0b1020;
+  --background: #121a2e;
+  --foreground: #e8ecf5;
+  --card: #121a2e;
+  --card-foreground: #e8ecf5;
+  --popover: #18223a;
+  --popover-foreground: #e8ecf5;
+  --primary: #7b93ff;
+  --primary-foreground: #0b1020;
+  --secondary: #1a2440;
+  --secondary-foreground: #e8ecf5;
+  --muted: #1a2440;
+  --muted-foreground: #93a0b8;
+  --accent: #1e2a52;
+  --accent-foreground: #c9d4ff;
+  --destructive: #ff6b5e;
+  --border: #26324d;
+  --input: #2c3a58;
+  --ring: #7b93ff;
+  --warning: #ffb866;
+  --warning-surface: #2b1d0b;
+  --warning-border: #6b4310;
+  --success: #3ecf8e;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+}
+
 @layer base {
+  .studio :is(h1, h2, h3) {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
   * {
     @apply border-border outline-ring/50;
   }

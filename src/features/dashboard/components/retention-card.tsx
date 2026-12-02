@@ -95,7 +95,7 @@ function Chart({ retention, ctaAt, lastSecond }: { retention: Retention; ctaAt: 
           <path d={area} fill="currentColor" fillOpacity={0.12} />
           <path d={line} fill="none" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke" />
           {ctaAt <= lastSecond && (
-            <line x1={x(ctaAt)} x2={x(ctaAt)} y1={0} y2={H} className="stroke-amber-500" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+            <line x1={x(ctaAt)} x2={x(ctaAt)} y1={0} y2={H} className="stroke-money" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
           )}
         </svg>
       </div>
@@ -105,7 +105,7 @@ function Chart({ retention, ctaAt, lastSecond }: { retention: Retention; ctaAt: 
         ))}
       </div>
       <figcaption className="ml-12 text-xs text-muted-foreground">
-        % de quem deu play que ainda assistia. <span className="text-amber-600 dark:text-amber-400">Tracejado laranja</span>: momento em que o botão aparece.
+        % de quem deu play que ainda assistia. <span className="text-warning">Tracejado âmbar</span>: momento em que o botão aparece.
       </figcaption>
     </figure>
   );
