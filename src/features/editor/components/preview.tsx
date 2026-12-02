@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import { QuizPlayer } from "@/features/runtime/components/quiz-player";
+import { playableSteps } from "@/features/runtime/engine";
 import { fontClassName } from "@/features/runtime/fonts";
 import { themeStyle } from "@/features/runtime/theme";
 import type { BlocksStep } from "@/features/steps/blocks/schema";
@@ -30,6 +31,14 @@ export function Preview({ document: doc, selectedId, cloudName, bunnyHost, local
   const building = blocks && selected?.type === "blocks" && mode === "build";
   // A posição entra na key: reordenar reinicia o preview no step selecionado.
   const position = doc.steps.filter((s) => !s.hidden).findIndex((s) => s.id === selectedId);
+  const playable = playableSteps(doc);
+  const at = Math.max(0, playable.findIndex((s) => s.id === selectedId));
+  const chrome = {
+    logo: doc.theme.logo,
+    showProgress: doc.settings.showProgress,
+    progress: playable.length <= 1 ? 1 : at / (playable.length - 1),
+    canGoBack: doc.settings.allowBack && at > 0,
+  };
   return (
     <div className="flex w-full flex-col items-center gap-2">
       {blocks && selected?.type === "blocks" && (
@@ -59,7 +68,7 @@ export function Preview({ document: doc, selectedId, cloudName, bunnyHost, local
         className={`${fontClassName(doc.theme.font)} relative h-[clamp(640px,calc(100dvh-12rem),740px)] w-full shrink-0 max-w-[375px] overflow-y-auto rounded-[2rem] border-[8px] border-zinc-900 sm:rounded-[2.5rem] sm:border-[10px] lg:h-[clamp(640px,calc(100dvh-14rem),740px)] dark:border-zinc-700 bg-[var(--q-bg)] text-[var(--q-text)] shadow-xl`}
       >
         {building && selected?.type === "blocks" ? (
-          <BlocksCanvas step={selected} steps={doc.steps} cloudName={cloudName} {...blocks} />
+          <BlocksCanvas step={selected} steps={doc.steps} cloudName={cloudName} chrome={chrome} {...blocks} />
         ) : (
           <QuizPlayer key={`${selectedId}-${position}-${resetKey}`} document={doc} cloudName={cloudName} bunnyHost={bunnyHost} locale={locale} initialStepId={selectedId ?? undefined} embedded />
         )}

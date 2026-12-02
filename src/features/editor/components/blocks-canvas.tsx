@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
+import type { Theme } from "@/features/quiz/document/schema";
+import { MediaView } from "@/features/media/components/media-view";
 import { QuizButton } from "@/features/runtime/components/quiz-button";
 import { BlockView } from "@/features/steps/blocks/blocks-view";
 import { DRAG_MOVE, DRAG_NEW, insertBlock, moveBlockTo } from "@/features/steps/blocks/ops";
@@ -15,12 +17,14 @@ type Props = {
   activeBlockId: string | null;
   onActiveBlock: (id: string | null) => void;
   onChange: (step: BlocksStep) => void;
+  // Cabeçalho igual ao do player (voltar, logo e progresso), só para mostrar: não navega.
+  chrome?: { logo?: Theme["logo"]; showProgress: boolean; progress: number; canGoBack: boolean };
 };
 
 const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_NEW) || e.dataTransfer.types.includes(DRAG_MOVE);
 
 // Montagem da etapa de blocos direto na prévia: solta blocos da biblioteca nos vãos e arrasta para reordenar.
-export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange }: Props) {
+export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome }: Props) {
   const [over, setOver] = useState<number | null>(null);
   const blocks = step.blocks;
   const ctx = { steps, answers: {} };
@@ -57,7 +61,28 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
   );
 
   return (
-    <div className="flex min-h-full flex-col px-4 pt-6 pb-4" onDragEnd={() => setOver(null)}>
+    <div className="flex min-h-full flex-col px-4 pb-4" onDragEnd={() => setOver(null)}>
+      {chrome && (
+        <div aria-hidden className="pointer-events-none">
+          <div className="flex h-14 items-center gap-3">
+            <span className={`-ml-2 grid size-10 place-items-center text-xl ${chrome.canGoBack ? "" : "invisible"}`}>←</span>
+            <div className="flex flex-1 justify-center">
+              {chrome.logo && (
+                <div className="w-24">
+                  <MediaView media={chrome.logo} cloudName={cloudName} sizes="96px" />
+                </div>
+              )}
+            </div>
+            <span className="size-10" />
+          </div>
+          {chrome.showProgress && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--q-surface)]">
+              <div className="h-full rounded-full bg-[var(--q-primary)]" style={{ width: `${Math.round(chrome.progress * 100)}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+      <div className="pt-6" />
       {blocks.length === 0 && (
         <p className="rounded-[var(--q-radius)] border border-dashed border-current/30 p-4 text-center text-sm opacity-70">
           Arraste blocos do painel para cá
