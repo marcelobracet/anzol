@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BlocksStep } from "./blocks/schema";
 import { InfoStep } from "./info/schema";
 import { LeadFormStep } from "./lead-form/schema";
 import { LoadingStep } from "./loading/schema";
@@ -18,6 +19,7 @@ export const Step = z.discriminatedUnion("type", [
   ResultStep,
   VslStep,
   OfferTimerStep,
+  BlocksStep,
 ]);
 export type Step = z.infer<typeof Step>;
 export type StepType = Step["type"];

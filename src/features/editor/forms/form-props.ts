@@ -9,4 +9,5 @@ export type StepFormProps<S extends Step = Step> = {
   cloudName?: string;
   offers: Offer[];
   quizId?: string; // pasta do upload de vídeo
+  steps?: Step[]; // etapas do quiz (ex.: card que muda conforme uma pergunta)
 };

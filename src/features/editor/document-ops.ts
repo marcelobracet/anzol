@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { QuizDocument, type Theme } from "@/features/quiz/document/schema";
 import type { Step, StepType } from "@/features/steps/schema";
+import { templateBlocks } from "@/features/steps/blocks/templates";
 import { newId } from "@/features/steps/shared/primitives";
 
 // Tipos com renderer no runtime. Os demais entram junto com as entregas deles.
@@ -11,6 +12,7 @@ export const ADDABLE_STEP_TYPES = [
   "loading",
   "leadForm",
   "result",
+  "blocks",
   "vsl",
   "offerTimer",
 ] as const satisfies StepType[];
@@ -27,6 +29,7 @@ export const STEP_TYPE_LABELS: Record<StepType, string> = {
   result: "Resultado",
   vsl: "VSL",
   offerTimer: "Oferta com prazo",
+  blocks: "Blocos",
 };
 
 export function defaultStep(type: AddableStepType, offerId = ""): Step {
@@ -63,6 +66,8 @@ export function defaultStep(type: AddableStepType, offerId = ""): Step {
         fallback: { title: "Seu resultado" },
         ctaLabel: "Continuar",
       };
+    case "blocks":
+      return { ...base, type, name: "Blocos", ctaLabel: "Continuar", blocks: templateBlocks("cards") };
     case "socialProof":
       // Nasce sem depoimentos: o editor marca a lista até o primeiro upload.
       return { ...base, type, name: "Prova social", title: "Quem já fez, aprova", layout: "carousel", items: [], ctaLabel: "Continuar" };

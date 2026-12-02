@@ -1,0 +1,283 @@
+"use client";
+
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { ChevronDown, Copy, Trash2 } from "lucide-react";
+import { useId, useState } from "react";
+import { ICONS } from "@/features/steps/blocks/blocks-view";
+import { BLOCK_ICONS, type Block, type BlockIcon, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
+import { BLOCK_TEMPLATES, newBlock, templateBlocks, type BlockTemplate } from "@/features/steps/blocks/templates";
+import { newId } from "@/features/steps/shared/primitives";
+import type { Step } from "@/features/steps/schema";
+import { SelectField, SortableItem, TextField } from "../components/fields";
+import { MediaField } from "../components/media-field";
+import { errorAt } from "../document-ops";
+import type { StepFormProps } from "./form-props";
+import { RICH_TEXT_HINT } from "./info-form";
+
+const BLOCK_LABELS: Record<BlockType, string> = {
+  title: "Título",
+  text: "Parágrafo",
+  card: "Card com ícone",
+  answerCard: "Card por resposta",
+  quote: "Depoimento",
+  timeline: "Linha do tempo",
+  media: "Imagem ou GIF",
+};
+const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
+const MAX_BLOCKS = 30;
+
+type QuestionStep = Extract<Step, { type: "question" }>;
+
+function summary(block: Block): string {
+  switch (block.type) {
+    case "title":
+      return block.text;
+    case "text":
+      return block.body;
+    case "card":
+      return block.title;
+    case "answerCard":
+      return block.fallback.title;
+    case "quote":
+      return block.text;
+    case "timeline":
+      return block.items.join(" · ");
+    case "media":
+      return block.caption ?? (block.media ? "Imagem" : "Sem imagem");
+  }
+}
+
+function IconPicker({ value, onChange }: { value: BlockIcon; onChange: (icon: BlockIcon) => void }) {
+  return (
+    <div className="grid gap-1 text-sm">
+      <span className="font-medium">Ícone</span>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Ícone">
+        {BLOCK_ICONS.map((name) => {
+          const Icon = ICONS[name];
+          const on = name === value;
+          return (
+            <button
+              key={name}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={name}
+              onClick={() => onChange(name)}
+              className={`flex size-9 items-center justify-center rounded-md border ${on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
+            >
+              <Icon className="size-4" aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AnswerCardFields({ block, update, questions }: { block: Extract<Block, { type: "answerCard" }>; update: (b: Block) => void; questions: QuestionStep[] }) {
+  const question = questions.find((q) => q.id === block.questionId);
+  const setOption = (optionId: string, patch: { title?: string; body?: string }) => {
+    const current = block.byOption.find((v) => v.optionId === optionId) ?? { optionId, title: "" };
+    const next = { ...current, ...patch };
+    const rest = block.byOption.filter((v) => v.optionId !== optionId);
+    // Opção sem título não tem versão própria: usa o padrão.
+    update({ ...block, byOption: next.title.trim() ? [...rest, next] : rest });
+  };
+  return (
+    <>
+      <IconPicker value={block.icon} onChange={(icon) => update({ ...block, icon })} />
+      <SelectField
+        label="Muda conforme a pergunta"
+        value={block.questionId ?? ""}
+        options={[{ value: "", label: "Escolha uma pergunta" }, ...questions.map((q) => ({ value: q.id, label: q.name }))]}
+        onChange={(questionId) => update({ ...block, questionId: questionId || undefined, byOption: [] })}
+      />
+      {question?.options.map((option) => {
+        const v = block.byOption.find((x) => x.optionId === option.id);
+        return (
+          <fieldset key={option.id} className="grid gap-2 rounded-md border p-2.5">
+            <legend className="px-1 text-xs font-semibold">Quem respondeu “{option.label}”</legend>
+            <TextField label="Título" value={v?.title} placeholder={block.fallback.title} onChange={(title) => setOption(option.id, { title })} />
+            <TextField label="Texto" multiline maxLength={5000} value={v?.body} onChange={(body) => setOption(option.id, { body: body || undefined })} />
+          </fieldset>
+        );
+      })}
+      <fieldset className="grid gap-2 rounded-md border border-dashed p-2.5">
+        <legend className="px-1 text-xs font-semibold">Padrão (sem resposta ou opção sem texto)</legend>
+        <TextField label="Título" value={block.fallback.title} onChange={(title) => update({ ...block, fallback: { ...block.fallback, title } })} />
+        <TextField
+          label="Texto"
+          multiline
+          maxLength={5000}
+          value={block.fallback.body}
+          onChange={(body) => update({ ...block, fallback: { ...block.fallback, body: body || undefined } })}
+        />
+      </fieldset>
+    </>
+  );
+}
+
+function BlockFields({ block, update, questions, cloudName }: { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string }) {
+  switch (block.type) {
+    case "title":
+      return <TextField label="Título" hint="==trecho== fica na cor de destaque" value={block.text} onChange={(text) => update({ ...block, text })} />;
+    case "text":
+      return <TextField label="Texto" multiline maxLength={5000} hint={RICH_TEXT_HINT} value={block.body} onChange={(body) => update({ ...block, body })} />;
+    case "card":
+      return (
+        <>
+          <IconPicker value={block.icon} onChange={(icon) => update({ ...block, icon })} />
+          <TextField label="Título" value={block.title} onChange={(title) => update({ ...block, title })} />
+          <TextField label="Texto" multiline maxLength={5000} value={block.body} onChange={(body) => update({ ...block, body: body || undefined })} />
+        </>
+      );
+    case "answerCard":
+      return <AnswerCardFields block={block} update={update} questions={questions} />;
+    case "quote":
+      return (
+        <>
+          <TextField label="Depoimento" multiline value={block.text} onChange={(text) => update({ ...block, text })} />
+          <TextField label="Quem disse" value={block.author} onChange={(author) => update({ ...block, author: author || undefined })} />
+        </>
+      );
+    case "timeline":
+      return (
+        <TextField
+          label="Marcos (um por linha)"
+          multiline
+          maxLength={4000}
+          value={block.items.join("\n")}
+          onChange={(text) => {
+            const items = text.split("\n").slice(0, 8);
+            update({ ...block, items: items.length ? items : [""] });
+          }}
+        />
+      );
+    case "media":
+      return (
+        <>
+          <MediaField label="Imagem ou GIF" value={block.media} cloudName={cloudName} onChange={(media) => update({ ...block, media })} />
+          <TextField label="Legenda" value={block.caption} onChange={(caption) => update({ ...block, caption: caption || undefined })} />
+        </>
+      );
+  }
+}
+
+export function BlocksForm({ step, onChange, issues, cloudName, steps = [] }: StepFormProps<BlocksStep>) {
+  const dndId = useId();
+  const [open, setOpen] = useState<string | null>(step.blocks[0]?.id ?? null);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const questions = steps.filter((s): s is QuestionStep => s.type === "question");
+  const blocks = step.blocks;
+  const setBlocks = (next: Block[]) => onChange({ ...step, blocks: next });
+
+  const add = (type: BlockType) => {
+    const block = newBlock(type);
+    const at = open ? blocks.findIndex((b) => b.id === open) + 1 : blocks.length;
+    setBlocks([...blocks.slice(0, at), block, ...blocks.slice(at)]);
+    setOpen(block.id);
+  };
+  const applyTemplate = (template: BlockTemplate) => {
+    if (blocks.length && !window.confirm(`Trocar os ${blocks.length} blocos desta etapa pelo modelo "${BLOCK_TEMPLATES[template].label}"?`)) return;
+    const next = templateBlocks(template);
+    setBlocks(next);
+    setOpen(next[0]?.id ?? null);
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = blocks.findIndex((b) => b.id === active.id);
+    const to = blocks.findIndex((b) => b.id === over.id);
+    if (from >= 0 && to >= 0) setBlocks(arrayMove(blocks, from, to));
+  };
+
+  return (
+    <div className="grid gap-4">
+      <details className="rounded-lg border bg-background p-3" open={blocks.length === 0}>
+        <summary className="cursor-pointer text-sm font-semibold">Modelos</summary>
+        <div className="mt-3 grid gap-2">
+          {(Object.keys(BLOCK_TEMPLATES) as BlockTemplate[]).map((key) => (
+            <button key={key} type="button" onClick={() => applyTemplate(key)} className="grid rounded-md border p-2.5 text-left hover:bg-muted">
+              <span className="text-sm font-medium">{BLOCK_TEMPLATES[key].label}</span>
+              <span className="text-xs text-muted-foreground">{BLOCK_TEMPLATES[key].hint}</span>
+            </button>
+          ))}
+        </div>
+      </details>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-medium">Blocos</p>
+        <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <SortableContext items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+            {blocks.map((block, index) => {
+              const expanded = open === block.id;
+              const update = (next: Block) => setBlocks(blocks.map((b) => (b.id === block.id ? next : b)));
+              return (
+                <SortableItem key={block.id} id={block.id}>
+                  {(handle) => (
+                    <>
+                      <div className="flex min-w-0 items-center gap-1">
+                        {handle}
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => setOpen(expanded ? null : block.id)}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-muted"
+                        >
+                          <span className="shrink-0 text-xs font-semibold text-muted-foreground">{BLOCK_LABELS[block.type]}</span>
+                          <span className="truncate text-sm">{summary(block)}</span>
+                          <ChevronDown className={`ml-auto size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Duplicar bloco"
+                          disabled={blocks.length >= MAX_BLOCKS}
+                          onClick={() => setBlocks([...blocks.slice(0, index + 1), { ...structuredClone(block), id: newId() }, ...blocks.slice(index + 1)])}
+                          className="rounded p-1 text-muted-foreground hover:bg-muted disabled:opacity-30"
+                        >
+                          <Copy className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Apagar bloco"
+                          onClick={() => setBlocks(blocks.filter((b) => b.id !== block.id))}
+                          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                      {expanded && (
+                        <div className="grid gap-3">
+                          <BlockFields block={block} update={update} questions={questions} cloudName={cloudName} />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </SortableItem>
+              );
+            })}
+          </SortableContext>
+        </DndContext>
+        {blocks.length === 0 && <p className="text-xs text-muted-foreground">Nenhum bloco. Escolha um modelo ou adicione abaixo.</p>}
+      </div>
+
+      {blocks.length < MAX_BLOCKS && (
+        <div className="grid gap-1.5">
+          <p className="text-xs text-muted-foreground">Adicionar {open ? "abaixo do bloco aberto" : "no fim"}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {BLOCK_TYPES.map((type) => (
+              <button key={type} type="button" onClick={() => add(type)} className="rounded-md border border-dashed px-2.5 py-1.5 text-xs hover:bg-muted">
+                + {BLOCK_LABELS[type]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <TextField label="Texto do botão" value={step.ctaLabel} onChange={(ctaLabel) => onChange({ ...step, ctaLabel })} error={errorAt(issues, "ctaLabel")} />
+    </div>
+  );
+}

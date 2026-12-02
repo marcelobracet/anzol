@@ -6,6 +6,7 @@ import { NumberField, OptionalColorField, TextField } from "../components/fields
 import { MediaField } from "../components/media-field";
 import { errorAt, STEP_TYPE_LABELS } from "../document-ops";
 import type { StepFormProps } from "./form-props";
+import { BlocksForm } from "./blocks-form";
 import { InfoForm } from "./info-form";
 import { LeadFormForm } from "./lead-form-form";
 import { LoadingForm } from "./loading-form";
@@ -24,6 +25,7 @@ const FORMS: { [T in StepType]: ComponentType<StepFormProps<Extract<Step, { type
   offerTimer: OfferTimerForm,
   leadForm: LeadFormForm,
   socialProof: SocialProofForm,
+  blocks: BlocksForm,
 };
 
 export function StepForm(props: StepFormProps) {
