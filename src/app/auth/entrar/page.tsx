@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,7 +24,7 @@ export default async function EntrarPage({ searchParams }: PageProps<"/auth/entr
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-6 py-10">
       <div className="grid gap-1 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">Anzol Studio</h1>
+        <h1 className="flex justify-center text-2xl"><Logo suffix="Studio" /></h1>
         <p className="text-sm text-muted-foreground">{signUp ? "Crie sua conta com o e-mail liberado para você." : "Entre com seu e-mail e senha."}</p>
       </div>
 

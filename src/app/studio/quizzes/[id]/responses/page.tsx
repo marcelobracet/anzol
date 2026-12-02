@@ -66,7 +66,7 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
     return (
       <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8">
         {header}
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
           Respostas indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase. As respostas passam a ser gravadas a partir do deploy desta versão.
         </p>
       </div>

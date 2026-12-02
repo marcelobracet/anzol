@@ -28,7 +28,7 @@ export function Preview({ document: doc, selectedId, cloudName, bunnyHost, local
       >
         <QuizPlayer key={`${selectedId}-${position}-${resetKey}`} document={doc} cloudName={cloudName} bunnyHost={bunnyHost} locale={locale} initialStepId={selectedId ?? undefined} embedded />
       </div>
-      {selected?.hidden && <p className="text-xs text-amber-600 dark:text-amber-400">Este step está oculto e não aparece no quiz.</p>}
+      {selected?.hidden && <p className="text-xs text-warning">Este step está oculto e não aparece no quiz.</p>}
     </div>
   );
 }
