@@ -3,18 +3,33 @@ import { devMemoryEnabled, devMemoryStore } from "@/lib/dev/memory-store";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { AnswerCount, DepthRow } from "./engagement";
 
-type Filter = { versionId: string | null; from: string; to: string };
+import type { Segment } from "./breakdown";
+import { devSessionValues } from "./stats";
+
+// segment: só as sessões de um grupo do corte (ex.: celular, uma campanha).
+type Filter = { versionId: string | null; from: string; to: string; segment?: Segment | null };
 
 import type { AnswerStats, ResponsePage, ResponseRow } from "./responses-types";
 
 export type { AnswerStats, ResponsePage, ResponseRow };
 
-const rpcParams = (quizId: string, f: Filter) => ({ p_quiz_id: quizId, p_version_id: f.versionId, p_from: f.from, p_to: f.to });
+const rpcParams = (quizId: string, f: Filter) => ({
+  p_quiz_id: quizId,
+  p_version_id: f.versionId,
+  p_from: f.from,
+  p_to: f.to,
+  ...(f.segment ? { p_dimension: f.segment.cut, p_value: f.segment.value } : {}),
+});
+// Com grupo, as mesmas consultas na versão "_segment" (migration 0013).
+const rpcName = (name: string, f: Filter) => (f.segment ? `${name}_segment` : name);
 
 // ---- dev (memória, sem Supabase): ignora o período, como o restante do painel em dev ----
 
-function devEvents(quizId: string, { versionId }: Filter) {
-  return devMemoryStore().tracking.events.filter((e) => e.quizId === quizId && (!versionId || e.versionId === versionId));
+function devEvents(quizId: string, { versionId, segment }: Filter) {
+  const values = segment ? devSessionValues(quizId, versionId, segment.cut) : null;
+  return devMemoryStore().tracking.events.filter(
+    (e) => e.quizId === quizId && (!versionId || e.versionId === versionId) && (!values || values.get(e.sessionId) === segment?.value),
+  );
 }
 
 function devLatestAnswers(quizId: string, filter: Filter): Map<string, Record<string, string[]>> {
@@ -38,7 +53,7 @@ export async function loadDepth(quizId: string, filter: Filter): Promise<DepthRo
     for (const steps of viewed.values()) histogram.set(steps.size, (histogram.get(steps.size) ?? 0) + 1);
     return [...histogram].map(([viewedCount, sessions]) => ({ viewed: viewedCount, sessions }));
   }
-  const { data, error } = await supabaseAdmin().rpc("session_depth", rpcParams(quizId, filter));
+  const { data, error } = await supabaseAdmin().rpc(rpcName("session_depth", filter), rpcParams(quizId, filter));
   if (error) throw new Error(`Supabase session_depth: ${error.message}`);
   return (data ?? []).map((r: { viewed: number; sessions: number }) => ({ viewed: Number(r.viewed), sessions: Number(r.sessions) }));
 }
@@ -60,7 +75,7 @@ export async function loadAnswerStats(quizId: string, filter: Filter): Promise<A
     }
     return { counts, answeredByStep };
   }
-  const { data, error } = await supabaseAdmin().rpc("answer_distribution", rpcParams(quizId, filter));
+  const { data, error } = await supabaseAdmin().rpc(rpcName("answer_distribution", filter), rpcParams(quizId, filter));
   if (error) throw new Error(`Supabase answer_distribution: ${error.message}`);
   for (const r of (data ?? []) as { step_id: string; option_id: string | null; sessions: number }[]) {
     if (r.option_id === null) answeredByStep[r.step_id] = Number(r.sessions);
@@ -102,7 +117,7 @@ export async function loadResponses(
       .reverse();
     return { rows: rows.slice(page.offset, page.offset + page.limit), total: rows.length };
   }
-  const { data, error } = await supabaseAdmin().rpc("recent_responses", {
+  const { data, error } = await supabaseAdmin().rpc(rpcName("recent_responses", filter), {
     ...rpcParams(quizId, filter),
     p_search: page.search,
     p_limit: page.limit,

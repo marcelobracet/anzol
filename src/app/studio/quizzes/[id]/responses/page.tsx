@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
+import { CUTS, cutLabel, parseSegment } from "@/features/dashboard/breakdown";
 import { answerLabels, buildAnswerReport, buildEngagement } from "@/features/dashboard/engagement";
 import { parseFunnelQuery } from "@/features/dashboard/query";
 import { loadAnswerStats, loadDepth, loadResponses } from "@/features/dashboard/responses";
@@ -30,6 +31,7 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
   const query = parseFunnelQuery(raw, new Date());
   const search = typeof raw.q === "string" ? raw.q.trim().slice(0, 100) : "";
   const page = Math.max(1, Math.min(1000, Number(raw.page) || 1));
+  const segment = parseSegment(raw);
   const version = quiz.publishedVersionId ? await quizService().findVersion(quiz.publishedVersionId) : null;
 
   const header = (
@@ -46,7 +48,7 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
     );
   }
 
-  const filter = { versionId: query.scope === "current" ? version.id : null, from: query.from, to: query.to };
+  const filter = { versionId: query.scope === "current" ? version.id : null, from: query.from, to: query.to, segment };
   const steps = playableSteps(version.document);
   const data = await Promise.all([
     loadDepth(quiz.id, filter),
@@ -58,7 +60,8 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
   });
 
   const qs = (patch: Record<string, string | number>) =>
-    `?${new URLSearchParams({ range: String(query.days), scope: query.scope, ...(search ? { q: search } : {}), ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])) })}`;
+    `?${new URLSearchParams({ range: String(query.days), scope: query.scope, ...(search ? { q: search } : {}), ...(segment ? { cut: segment.cut, seg: segment.value } : {}), ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])) })}`;
+  const clearSegment = `?${new URLSearchParams({ range: String(query.days), scope: query.scope, ...(search ? { q: search } : {}) })}`;
   const chip = (active: boolean) => `rounded-md border px-2.5 py-1 text-sm ${active ? "bg-foreground text-background" : "bg-background hover:bg-muted"}`;
 
   if (!data) {
@@ -66,7 +69,11 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
       <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8">
         {header}
         <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
-          Respostas indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase. As respostas passam a ser gravadas a partir do deploy desta versão.
+          {segment ? (
+            <>Filtro por grupo indisponível: aplique a migração <code>0013_respostas_cortes.sql</code> no Supabase. <Link href={clearSegment} className="underline">Ver todas as respostas</Link></>
+          ) : (
+            <>Respostas indisponíveis: aplique a migração <code>0006_answers_engagement.sql</code> no Supabase. As respostas passam a ser gravadas a partir do deploy desta versão.</>
+          )}
         </p>
       </div>
     );
@@ -90,6 +97,7 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
         <Link href={qs({ scope: "all", page: 1 })} className={chip(query.scope === "all")}>Todas as versões</Link>
         <a href={`/api/studio/quizzes/${quiz.id}/responses${qs({})}`} className={`${chip(false)} ml-auto`}>Exportar CSV</a>
       </div>
+      {segment && <SegmentBanner segment={segment} clearHref={clearSegment} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -207,5 +215,14 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
         Respostas gravadas quando a pessoa avança de uma pergunta (se voltar e mudar, vale a última). Nome, e-mail e telefone vêm do formulário de lead e são dados pessoais: não compartilhe o CSV fora da equipe.
       </p>
     </div>
+  );
+}
+
+function SegmentBanner({ segment, clearHref }: { segment: { cut: keyof typeof CUTS; value: string }; clearHref: string }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-accent px-3 py-2 text-sm text-accent-foreground">
+      Só pessoas de <strong>{CUTS[segment.cut].label.toLowerCase()}: {cutLabel(segment.cut, segment.value)}</strong>
+      <Link href={clearHref} className="ml-auto underline underline-offset-2">Ver todas</Link>
+    </p>
   );
 }

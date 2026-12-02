@@ -15,6 +15,15 @@ export function parseCut(value: unknown): Cut | null {
   return typeof value === "string" && value in CUTS ? (value as Cut) : null;
 }
 
+export type Segment = { cut: Cut; value: string };
+
+// Grupo escolhido na URL (?cut=&seg=). seg vazio é o grupo "não informado".
+export function parseSegment(params: Record<string, string | string[] | undefined>): Segment | null {
+  const cut = parseCut(params.cut);
+  if (!cut || typeof params.seg !== "string" || params.seg === "__outros") return null;
+  return { cut, value: params.seg.slice(0, 200) };
+}
+
 export type BreakdownCount = EventCount & { value: string };
 export type BreakdownRow = {
   value: string;
