@@ -3,7 +3,7 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 export const control =
@@ -99,6 +99,44 @@ export function SelectField<T extends string>({ label, value, options, onChange 
   );
 }
 
+// Grupo do painel: título curto e linha separando do grupo anterior.
+export function Section({ title, children, aside }: { title?: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0">
+      {(title || aside) && (
+        <div className="flex items-center justify-between gap-2">
+          {title && <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>}
+          {aside}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+// Controle segmentado para poucas escolhas (2 ou 3) que cabem numa linha.
+export function SegmentedField<T extends string>({ label, value, options, onChange }: SelectProps<T>) {
+  return (
+    <div className="grid gap-1 text-sm">
+      <span className="font-medium">{label}</span>
+      <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={o.value === value}
+            onClick={() => onChange(o.value)}
+            className={`rounded-md px-2 py-1 text-sm ${o.value === value ? "bg-background font-medium shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function CheckboxField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex items-center gap-2 text-sm">
@@ -145,7 +183,7 @@ export function OptionalColorField({ label, value, fallback, onChange }: { label
   );
 }
 
-export function SortableItem({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
+export function SortableItem({ id, children, compact }: { id: string; children: (handle: ReactNode) => ReactNode; compact?: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const handle = (
     <button
@@ -163,7 +201,7 @@ export function SortableItem({ id, children }: { id: string; children: (handle: 
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`grid gap-2 rounded-lg border bg-background p-3 ${isDragging ? "relative z-10 shadow-lg ring-2 ring-primary/40" : ""}`}
+      className={`grid gap-2 rounded-lg border bg-background ${compact ? "p-1.5" : "p-3"} ${isDragging ? "relative z-10 shadow-lg ring-2 ring-primary/40" : ""}`}
     >
       {children(handle)}
     </div>
@@ -179,6 +217,7 @@ export function ItemList<T>({
   min = 0,
   max = Infinity,
   addLabel,
+  compact,
 }: {
   items: T[];
   onChange: (items: T[]) => void;
@@ -187,6 +226,7 @@ export function ItemList<T>({
   min?: number;
   max?: number;
   addLabel: string;
+  compact?: boolean; // uma linha por item: alça, campos e remover lado a lado
 }) {
   const dndId = useId(); // id estável evita divergência de hidratação no aria-describedby
   // Os itens não têm id próprio (ex.: mensagens do carregamento): a posição serve de id, como a key antiga.
@@ -212,8 +252,23 @@ export function ItemList<T>({
       <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={keys} strategy={verticalListSortingStrategy}>
           {items.map((item, index) => (
-            <SortableItem key={keys[index]} id={keys[index]}>
-              {(handle) => (
+            <SortableItem key={keys[index]} id={keys[index]} compact={compact}>
+              {(handle) =>
+                compact ? (
+                  <div className="flex items-start gap-1">
+                    <span className="pt-1.5">{handle}</span>
+                    <div className="min-w-0 flex-1">{render(item, (next) => update(index, next), index)}</div>
+                    <button
+                      type="button"
+                      aria-label="Remover"
+                      className="mt-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                      disabled={items.length <= min}
+                      onClick={() => remove(index)}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                ) : (
                 <>
                   <div className="flex items-center justify-between gap-1">
                     {handle}
@@ -228,7 +283,8 @@ export function ItemList<T>({
                   </div>
                   {render(item, (next) => update(index, next), index)}
                 </>
-              )}
+                )
+              }
             </SortableItem>
           ))}
         </SortableContext>

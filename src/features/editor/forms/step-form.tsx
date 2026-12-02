@@ -5,6 +5,7 @@ import type { Step, StepType } from "@/features/steps/schema";
 import { NumberField, OptionalColorField, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { errorAt, STEP_TYPE_LABELS } from "../document-ops";
+import { STEP_TYPE_ICONS } from "../components/step-list";
 import type { StepFormProps } from "./form-props";
 import { BlocksForm } from "./blocks-form";
 import { InfoForm } from "./info-form";
@@ -31,9 +32,18 @@ const FORMS: { [T in StepType]: ComponentType<StepFormProps<Extract<Step, { type
 export function StepForm(props: StepFormProps) {
   const { step, onChange, issues } = props;
   const Form = FORMS[step.type] as ComponentType<StepFormProps>;
+  const Icon = STEP_TYPE_ICONS[step.type];
   return (
     <div className="grid gap-4">
-      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{STEP_TYPE_LABELS[step.type]}</p>
+      <header className="flex items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{STEP_TYPE_LABELS[step.type]}</p>
+          <h2 className="truncate font-heading font-bold">{step.name}</h2>
+        </div>
+      </header>
       <TextField
         label="Nome interno"
         hint="Aparece no Studio e no funil"
