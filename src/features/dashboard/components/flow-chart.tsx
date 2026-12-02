@@ -17,6 +17,8 @@ const TOP = 34;
 const nf = (n: number) => n.toLocaleString("pt-BR");
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+// Nome para o gráfico: sem as anotações internas entre colchetes (ex.: "[IMG: …]"); o nome inteiro fica no tooltip.
+export const chartLabel = (s: string) => s.replace(/\s*\[[^\]]*\]?/g, "").trim() || s;
 const isEnd = (key: string) => key === "checkout" || key === "purchase";
 
 /**
@@ -72,7 +74,8 @@ export function FlowChart({ lanes }: { lanes: FlowLane[] }) {
       })}
       {labels.map((row, i) => (
         <text key={row.key} x={0} y={TOP + i * ROW + BAR - 3} className={`text-[11px] ${isEnd(row.key) ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}>
-          {isEnd(row.key) ? clip(row.label, 30) : `${i + 1}. ${clip(row.label, 28)}`}
+          <title>{row.label}</title>
+          {isEnd(row.key) ? clip(chartLabel(row.label), 30) : `${i + 1}. ${clip(chartLabel(row.label), 28)}`}
         </text>
       ))}
     </svg>

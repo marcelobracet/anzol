@@ -129,7 +129,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Kpi label="Visitantes" value={nf(funnel.summary.visitors)} hint="Abriram a primeira etapa" />
         {engagement ? (
           <>
@@ -140,7 +140,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
           <Kpi label="Leads (formulário)" value={nf(funnel.summary.leads)} hint={ofVisitors(funnel.summary.leads)} />
         )}
         <Kpi label="Checkout" value={nf(funnel.summary.checkouts)} hint={ofVisitors(funnel.summary.checkouts)} />
-        <Kpi label="Compras" value={nf(funnel.summary.purchases)} hint={<>{pct(funnel.summary.conversion)} de conversão{money && <> · <span className="font-semibold text-foreground">{money}</span></>}</>} tone="money" />
+        <Kpi label="Compras" value={nf(funnel.summary.purchases)} hint={<>{pct(funnel.summary.conversion)} de conversão{money && <> · <span className="font-semibold text-foreground">{money}</span></>}</>} tone="money" className="col-span-2 lg:col-span-1" />
       </div>
       {engagement ? (
         <p className="-mt-3 text-xs text-muted-foreground">
@@ -152,7 +152,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
 
       {drops.length > 0 && (
         <Panel title="Onde as pessoas saem" description="As etapas que mais perdem gente em relação à anterior.">
-          <ol className="grid gap-3 sm:grid-cols-3">
+          <ol className="grid gap-3 lg:grid-cols-3">
             {drops.map((d, i) => (
               <li key={d.key} className="grid content-start gap-1 rounded-lg border p-3">
                 <span className="text-xs font-semibold text-muted-foreground">#{i + 1}</span>
