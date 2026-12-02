@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { VISITOR_COOKIE, isVisitorId } from "@/features/experiments/assign";
 import { createRateLimiter } from "@/features/tracking/rate-limit";
 import { requestMeta } from "@/features/tracking/request-meta";
 import { trackService } from "@/features/tracking/server";
@@ -24,7 +25,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await trackService().track({ body, host: meta.host, ip: meta.ip, userAgent: meta.userAgent, country: meta.country });
+    const vid = request.cookies.get(VISITOR_COOKIE)?.value;
+    const visitorId = isVisitorId(vid) ? vid : undefined;
+    const result = await trackService().track({ body, host: meta.host, ip: meta.ip, userAgent: meta.userAgent, country: meta.country, visitorId });
     if (!result.success) {
       return NextResponse.json({ success: false, error: result.error, fieldErrors: result.fieldErrors }, { status: result.status });
     }

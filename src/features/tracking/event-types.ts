@@ -32,6 +32,9 @@ export const TrackRequest = z.object({
   consent: z.enum(["granted", "denied", "unset"]),
   fbp: z.string().max(200).optional(),
   fbc: z.string().max(500).optional(),
+  // Primeiro toque da sessão; o servidor só grava no quiz_start.
+  referrer: z.string().max(500).optional(),
+  fbclid: z.string().max(500).optional(),
   lead: z
     .object({
       name: z.string().max(200).optional(),

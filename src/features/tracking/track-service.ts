@@ -5,6 +5,7 @@ import { buildCapiEvent, type CapiEvent } from "./capi";
 import { consentRequired } from "./consent";
 import { META_EVENT, TrackRequest } from "./event-types";
 import { defaultPhoneCountry, normalizeLead, type LeadErrors, type NormalizedLead } from "./lead";
+import { deviceOf, type Device } from "./request-meta";
 
 export type StoredEvent = {
   eventId: string;
@@ -16,6 +17,12 @@ export type StoredEvent = {
   videoSecond: number | null; // só em vsl_progress
   optionIds: string[] | null; // só em answer
   utm: TrackRequest["utm"];
+  visitorId: string | null;
+  device: Device | null;
+  country: string | null;
+  referrer: string | null; // só no quiz_start
+  fbclid: string | null; // só no quiz_start
+  abVariant: string | null; // chave da variante quando há teste A/B rodando
 };
 export type StoredLead = {
   quizId: string;
@@ -41,6 +48,8 @@ export type CheckoutSession = {
   country: string | null;
   sourceUrl: string;
   utm: TrackRequest["utm"];
+  visitorId: string | null;
+  abVariant: string | null;
 };
 
 export type TrackDeps = {
@@ -57,7 +66,7 @@ export type TrackDeps = {
   now: () => Date;
 };
 
-export type TrackInput = { body: unknown; host: string; ip?: string; userAgent?: string; country: string | null };
+export type TrackInput = { body: unknown; host: string; ip?: string; userAgent?: string; country: string | null; visitorId?: string };
 type CapiOutcome = "sent" | "skipped" | "failed";
 export type TrackResult =
   | { success: true; data: { stored: boolean; capi: CapiOutcome } }
@@ -93,6 +102,8 @@ export function createTrackService(deps: TrackDeps) {
       fbc: request.fbc,
       country: input.country ?? undefined,
       lead,
+      externalId: input.visitorId,
+      custom: quiz.variant ? { ab_variant: quiz.variant.key } : undefined,
     });
     try {
       await deps.sendCapi(pixelId, event);
@@ -143,6 +154,12 @@ export function createTrackService(deps: TrackDeps) {
         videoSecond: request.type === "vsl_progress" ? (request.videoSecond ?? null) : null,
         optionIds: request.type === "answer" ? [...new Set(request.optionIds)] : null,
         utm: request.utm,
+        visitorId: input.visitorId ?? null,
+        device: deviceOf(input.userAgent),
+        country: input.country,
+        referrer: request.type === "quiz_start" ? (request.referrer ?? null) : null,
+        fbclid: request.type === "quiz_start" ? (request.fbclid ?? null) : null,
+        abVariant: quiz.variant?.key ?? null,
       });
       if (!stored) return { success: true, data: { stored: false, capi: "skipped" } };
 
@@ -173,6 +190,8 @@ export function createTrackService(deps: TrackDeps) {
           country: input.country,
           sourceUrl: request.pageUrl,
           utm: request.utm,
+          visitorId: input.visitorId ?? null,
+          abVariant: quiz.variant?.key ?? null,
         });
       }
       return { success: true, data: { stored: true, capi: await forwardToMeta(request, quiz, input, lead) } };

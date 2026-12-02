@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MetaEventName } from "../capi";
 import { isEuLocale } from "../consent";
 import { META_EVENT, type TrackType } from "../event-types";
@@ -19,6 +19,7 @@ type Options = {
   locale: string;
   slug: string | null;
   versionId?: string; // versão vista (teste A/B)
+  abVariant?: string; // chave da variante (A, B, C) quando há teste rodando
   pixelId?: string;
   ga4Id?: string;
   describeStep?: (stepId: string) => Ga4Step | undefined; // tipo e posição do step para o funil no GA4
@@ -28,6 +29,7 @@ const CONSENT_KEY = "anzol:consent";
 // Espera a checagem de geo antes do primeiro evento (fbc/fbp e Pixel dependem dela), sem travar o quiz.
 const READY_TIMEOUT_MS = 2000;
 const UTM_KEY = "anzol:utm";
+const SOURCE_KEY = "anzol:src";
 
 function storage(kind: "local" | "session") {
   try {
@@ -35,6 +37,24 @@ function storage(kind: "local" | "session") {
   } catch {
     return null;
   }
+}
+
+// Origem do primeiro acesso da sessão: referrer externo e fbclid (o _fbc pode não existir sem consentimento).
+function firstTouchSource(): { referrer?: string; fbclid?: string } {
+  const store = storage("session");
+  const saved = store?.getItem(SOURCE_KEY);
+  if (saved) return JSON.parse(saved) as { referrer?: string; fbclid?: string };
+  let referrer: string | undefined;
+  try {
+    const ref = document.referrer ? new URL(document.referrer) : null;
+    if (ref && ref.host !== window.location.host) referrer = `${ref.origin}${ref.pathname}`.slice(0, 500);
+  } catch {
+    referrer = undefined;
+  }
+  const fbclid = new URLSearchParams(window.location.search).get("fbclid")?.slice(0, 500) || undefined;
+  const source = { referrer, fbclid };
+  store?.setItem(SOURCE_KEY, JSON.stringify(source));
+  return source;
 }
 
 // UTMs do primeiro acesso da sessão (a URL pode perder os parâmetros depois).
@@ -47,8 +67,9 @@ function firstTouchUtm() {
   return utm;
 }
 
-export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, describeStep }: Options) {
+export function useTracker({ enabled, locale, slug, versionId, abVariant, pixelId, ga4Id, describeStep }: Options) {
   const [consent, setConsent] = useState<ConsentState>("pending");
+  const pixelCustom = useMemo<Record<string, string>>(() => (abVariant ? { ab_variant: abVariant } : ({} as Record<string, string>)), [abVariant]);
   const consentRef = useRef<ConsentState>("pending");
   const queued = useRef<{ name: MetaEventName; eventId: string }[]>([]);
   const gaQueued = useRef<Ga4Event[]>([]);
@@ -82,9 +103,9 @@ export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, d
       return;
     }
     loadPixel(pixelId);
-    for (const event of queued.current) pixelTrack(event.name, event.eventId);
+    for (const event of queued.current) pixelTrack(event.name, event.eventId, pixelCustom);
     queued.current = [];
-  }, [consent, pixelId]);
+  }, [consent, pixelId, pixelCustom]);
 
   // GA4: mesma regra de consentimento do Pixel. Antes da resposta, os eventos esperam na fila.
   useEffect(() => {
@@ -92,11 +113,11 @@ export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, d
       if (consent === "denied") gaQueued.current = [];
       return;
     }
-    loadGa4(ga4Id, slug ? { quiz_slug: slug } : {});
+    loadGa4(ga4Id, { ...(slug ? { quiz_slug: slug } : {}), ...(abVariant ? { ab_variant: abVariant } : {}) });
     for (const event of gaQueued.current) ga4Send(event);
     gaQueued.current = [];
     return watchPage(ga4Send);
-  }, [enabled, consent, ga4Id, slug]);
+  }, [enabled, consent, ga4Id, slug, abVariant]);
 
   const track = useCallback<TrackFn>(
     async (type, stepId, extra) => {
@@ -106,11 +127,12 @@ export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, d
       const metaName = META_EVENT[type];
       const state = consentRef.current;
       if (metaName && pixelId) {
-        if (pixelAllowed(state)) pixelTrack(metaName, eventId);
+        if (pixelAllowed(state)) pixelTrack(metaName, eventId, pixelCustom);
         else if (state === "pending" || state === "ask") queued.current.push({ name: metaName, eventId });
       }
       if (ga4Id) {
-        const gaEvent = toGa4Event(type, stepId ? describeStep?.(stepId) : undefined, extra);
+        const base = toGa4Event(type, stepId ? describeStep?.(stepId) : undefined, extra);
+        const gaEvent = abVariant ? { ...base, params: { ...base.params, ab_variant: abVariant } } : base;
         if (pixelAllowed(state)) ga4Send(gaEvent);
         else if (state === "pending" || state === "ask") gaQueued.current.push(gaEvent);
       }
@@ -130,6 +152,7 @@ export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, d
         fbp: allowed ? readCookie(document.cookie, "_fbp") : undefined,
         fbc: allowed ? (readCookie(document.cookie, "_fbc") ?? fbcFromClick(window.location.search, Date.now())) : undefined,
         lead: extra?.lead,
+        ...(type === "quiz_start" ? firstTouchSource() : {}),
       };
       try {
         const response = await fetch("/api/t", {
@@ -146,7 +169,7 @@ export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, d
         return type === "lead" ? { ok: false } : { ok: true };
       }
     },
-    [enabled, slug, versionId, pixelId, ga4Id, describeStep, readiness],
+    [enabled, slug, versionId, abVariant, pixelCustom, pixelId, ga4Id, describeStep, readiness],
   );
 
   const choose = useCallback((granted: boolean) => {

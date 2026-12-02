@@ -77,6 +77,14 @@ describe("track", () => {
     expect(deps.capi.mock.calls[0][1]).toMatchObject({ event_name: "PageView", event_id: b.eventId, user_data: { client_ip_address: "200.1.2.3" } });
   });
 
+  it("grava visitante, dispositivo, país e origem do primeiro toque; external_id vai com hash para a Meta", async () => {
+    const b = body({ referrer: "https://l.facebook.com/", fbclid: "abc" });
+    await createTrackService(deps).track({ ...request(b), userAgent: "Mozilla/5.0 (iPhone) Mobile", visitorId: "vid_1234567890abcdef" });
+    expect(deps.events[0]).toMatchObject({ visitorId: "vid_1234567890abcdef", device: "mobile", country: "MX", referrer: "https://l.facebook.com/", fbclid: "abc", abVariant: null });
+    expect(deps.capi.mock.calls[0][1].user_data.external_id).toHaveLength(1);
+    expect(deps.capi.mock.calls[0][1]).not.toHaveProperty("custom_data");
+  });
+
   it("event_id repetido não grava nem envia de novo", async () => {
     const service = createTrackService(deps);
     const b = body();

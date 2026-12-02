@@ -26,7 +26,7 @@ type Props = {
   // Rota do toast de compras; null no preview (sem domínio).
   purchasesEndpoint?: string | null;
   // Ausente no preview: nada é rastreado nem enviado à Meta.
-  tracking?: { slug: string | null; versionId?: string };
+  tracking?: { slug: string | null; versionId?: string; abVariant?: string };
 };
 
 export function QuizPlayer({
@@ -64,6 +64,7 @@ export function QuizPlayer({
     locale,
     slug: tracking?.slug ?? null,
     versionId: tracking?.versionId,
+    abVariant: tracking?.abVariant,
     pixelId: doc.tracking.metaPixelId,
     ga4Id: doc.tracking.ga4MeasurementId,
     describeStep,

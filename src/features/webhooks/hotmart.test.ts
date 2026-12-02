@@ -161,6 +161,8 @@ describe("handler com atribuição (xcod)", () => {
     country: "CO",
     sourceUrl: "https://oferta.com/q",
     utm: { utm_source: "fb", utm_content: "ad9" },
+    visitorId: "vid_1234567890abcdef",
+    abVariant: "B",
   };
   let rows: PurchaseRecord[];
   let capi: ReturnType<typeof vi.fn>;
@@ -196,7 +198,7 @@ describe("handler com atribuição (xcod)", () => {
       event_id: "HP123456",
       event_time: 1_793_800_000,
       event_source_url: "https://oferta.com/q",
-      custom_data: { value: 97.5, currency: "COP" },
+      custom_data: { ab_variant: "B", value: 97.5, currency: "COP" },
       user_data: { client_ip_address: "200.1.2.3", client_user_agent: "Mozilla/5.0 lead", fbp: "fb.1.1.2", fbc: "fb.1.1.abc" },
     });
     expect(event.user_data.em).toHaveLength(1);

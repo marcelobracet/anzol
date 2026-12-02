@@ -29,6 +29,6 @@ export function loadPixel(pixelId: string): void {
   fbq("init", pixelId);
 }
 
-export function pixelTrack(name: MetaEventName, eventId: string): void {
-  window.fbq?.("track", name, {}, { eventID: eventId }); // eventID igual ao da CAPI
+export function pixelTrack(name: MetaEventName, eventId: string, custom: Record<string, string> = {}): void {
+  window.fbq?.("track", name, custom, { eventID: eventId }); // eventID igual ao da CAPI
 }
