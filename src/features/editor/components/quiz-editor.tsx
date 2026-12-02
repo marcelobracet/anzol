@@ -27,6 +27,7 @@ import { StepList } from "./step-list";
 
 type Props = {
   quiz: { id: string; name: string; locale: string; status: string; draftDocument: QuizDocument; draftRevision: number };
+  nextVersion: number;
   liveUrl: string | null;
   cloudName?: string;
   bunnyHost?: string;
@@ -34,7 +35,7 @@ type Props = {
 
 type MobilePane = "steps" | "edit" | "preview";
 const MOBILE_TABS: { value: MobilePane; label: string; Icon: typeof Eye }[] = [
-  { value: "steps", label: "Steps", Icon: ListOrdered },
+  { value: "steps", label: "Etapas", Icon: ListOrdered },
   { value: "edit", label: "Editar", Icon: Pencil },
   { value: "preview", label: "Prévia", Icon: Eye },
 ];
@@ -42,9 +43,9 @@ const navLink = "flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm
 const sideButton = (active: boolean) =>
   `flex min-w-0 items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-left text-sm hover:bg-muted ${active ? "border-primary ring-1 ring-primary" : ""}`;
 
-const STATUS_TEXT = { pending: "Alterações pendentes…", saving: "Salvando…", saved: "Salvo", error: "Erro ao salvar" } as const;
+const STATUS_TEXT = { pending: "Alterações pendentes…", saving: "Salvando…", saved: "Salvo · rascunho", error: "Erro ao salvar" } as const;
 
-export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
+export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }: Props) {
   const [doc, setDoc] = useState(quiz.draftDocument);
   const [selectedId, setSelectedId] = useState<string | null>(doc.steps[0]?.id ?? null);
   const [panel, setPanel] = useState<"step" | "theme" | "offers">("step");
@@ -80,25 +81,19 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
 
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-background px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className={`hidden truncate text-xs sm:inline ${!valid || autosave.status === "error" ? "text-destructive" : "text-muted-foreground"}`} role="status">
-            {statusText}
-          </span>
-        </div>
-        <div className="shrink-0 md:order-last">
-          <PublishButton quizId={quiz.id} document={doc} draftValid={valid} flush={autosave.flush} revision={autosave.revision} onSelectStep={select} />
-        </div>
-        <nav className="-mx-1 flex w-full items-center gap-0.5 overflow-x-auto md:mx-0 md:w-auto" aria-label="Ações do quiz">
-          <span className={`mr-auto truncate px-1 text-xs sm:hidden ${!valid || autosave.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>
-            {statusText}
-          </span>
-          {liveUrl && (
-            <a href={liveUrl} target="_blank" rel="noreferrer" className={navLink}>
-              Ver no ar ↗
-            </a>
-          )}
-        </nav>
+      <div className="flex shrink-0 items-center gap-3 border-b bg-background px-3 py-2 sm:px-4">
+        <span
+          className={`min-w-0 flex-1 truncate text-xs ${!valid || autosave.status === "error" ? "text-destructive" : "text-muted-foreground"}`}
+          role="status"
+        >
+          {statusText}
+        </span>
+        {liveUrl && (
+          <a href={liveUrl} target="_blank" rel="noreferrer" className={navLink}>
+            Ver no ar ↗
+          </a>
+        )}
+        <PublishButton quizId={quiz.id} document={doc} draftValid={valid} flush={autosave.flush} revision={autosave.revision} nextVersion={nextVersion} onSelectStep={select} onOpenPanel={openPanel} />
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)_minmax(340px,400px)]">
@@ -181,7 +176,7 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
           ) : selected ? (
             <StepForm step={selected} issues={issues[selected.id]} cloudName={cloudName} offers={doc.offers} quizId={quiz.id} steps={doc.steps} activeBlockId={activeBlockId} onActiveBlock={setActiveBlockId} onChange={(step: Step) => update(replaceStep(doc, step))} />
           ) : (
-            <p className="text-sm text-muted-foreground">Selecione um step.</p>
+            <p className="text-sm text-muted-foreground">Selecione uma etapa.</p>
           )}
         </aside>
       </div>

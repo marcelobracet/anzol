@@ -13,10 +13,15 @@ type Props = {
   draftValid: boolean;
   flush: () => Promise<boolean>;
   revision: () => number;
+  nextVersion: number;
   onSelectStep: (id: string) => void;
+  onOpenPanel: (panel: "theme") => void;
 };
 
-export function PublishButton({ quizId, document: doc, draftValid, flush, revision, onSelectStep }: Props) {
+// Pendências sem etapa que moram em Tema e navegação.
+const THEME_CODES = new Set(["vsl-mode-without-vsl"]);
+
+export function PublishButton({ quizId, document: doc, draftValid, flush, revision, nextVersion, onSelectStep, onOpenPanel }: Props) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [open, setOpen] = useState(false);
@@ -42,11 +47,11 @@ export function PublishButton({ quizId, document: doc, draftValid, flush, revisi
     <div className="relative flex items-center gap-2">
       {blocked && (
         <button type="button" className="text-xs text-warning hover:underline" onClick={() => setOpen((o) => !o)}>
-          {!draftValid ? "Campos com erro" : `${issues.length} pendência(s)`}
+          {!draftValid ? "Campos com erro" : issues.length === 1 ? "1 pendência" : `${issues.length} pendências`}
         </button>
       )}
       <Button onClick={publish} disabled={pending || blocked}>
-        {pending ? "Publicando…" : "Publicar"}
+        {pending ? "Publicando…" : `Publicar v${nextVersion}`}
       </Button>
       {open && (blocked || message) && (
         <div className="absolute top-full right-0 z-20 mt-2 grid w-72 max-w-[calc(100vw-1.5rem)] gap-2 rounded-lg border bg-background p-3 text-xs shadow-lg">
@@ -54,19 +59,36 @@ export function PublishButton({ quizId, document: doc, draftValid, flush, revisi
           {message && <p className={message.ok ? "text-success" : "text-destructive"}>{message.text}</p>}
           {!draftValid && <p className="text-destructive">Corrija os campos marcados para publicar.</p>}
           {issues.length > 0 && (
-            <ul className="grid gap-1">
-              {issues.map((issue, i) => (
-                <li key={i}>
-                  {issue.stepId ? (
-                    <button type="button" className="text-left text-warning underline-offset-2 hover:underline" onClick={() => onSelectStep(issue.stepId!)}>
-                      {issue.message}
-                    </button>
-                  ) : (
-                    <span className="text-warning">{issue.message}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className="font-semibold">{issues.length === 1 ? "1 pendência" : `${issues.length} pendências`}</p>
+              <ul className="grid gap-1.5">
+                {issues.map((issue, i) => {
+                  const go = issue.stepId
+                    ? () => onSelectStep(issue.stepId!)
+                    : THEME_CODES.has(issue.code)
+                      ? () => onOpenPanel("theme")
+                      : null;
+                  return (
+                    <li key={i} className="flex items-start gap-2">
+                      <span className="text-warning" aria-hidden>●</span>
+                      <span className="flex-1">{issue.message}</span>
+                      {go && (
+                        <button
+                          type="button"
+                          className="shrink-0 font-medium text-primary hover:underline"
+                          onClick={() => {
+                            go();
+                            setOpen(false);
+                          }}
+                        >
+                          ir →
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </div>
       )}
