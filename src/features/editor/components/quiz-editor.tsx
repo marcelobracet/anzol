@@ -19,7 +19,7 @@ import {
 import { OffersForm } from "../forms/offers-form";
 import { StepForm } from "../forms/step-form";
 import { ThemeForm } from "../forms/theme-form";
-import { addOffer, offerInUse, removeOffer, updateOffer } from "../offer-ops";
+import { addOffer, offerUsage, removeOffer, updateOffer } from "../offer-ops";
 import { useAutosave } from "../use-autosave";
 import { Preview } from "./preview";
 import { PublishButton } from "./publish-button";
@@ -157,7 +157,7 @@ export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }:
             <OffersForm
               offers={doc.offers}
               issues={issues._doc}
-              inUse={(id) => offerInUse(doc, id)}
+              usedBy={(id) => offerUsage(doc, id)}
               onAdd={() => update(addOffer(doc).doc)}
               onChange={(offer) => update(updateOffer(doc, offer))}
               onRemove={(id) => update(removeOffer(doc, id))}

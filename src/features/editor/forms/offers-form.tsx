@@ -1,7 +1,8 @@
 "use client";
 
 import type { Offer } from "@/features/quiz/document/schema";
-import { CheckboxField, Field, SelectField, TextField } from "../components/fields";
+import { ShoppingCart } from "lucide-react";
+import { CheckboxField, Field, Section, SelectField, TextField } from "../components/fields";
 import { errorAt, type EditorIssue } from "../document-ops";
 
 const PROVIDERS = [
@@ -26,35 +27,46 @@ function fromLocalInput(value: string): string {
 type Props = {
   offers: Offer[];
   issues?: EditorIssue[];
-  inUse: (id: string) => boolean;
+  usedBy: (id: string) => number;
   onAdd: () => void;
   onChange: (offer: Offer) => void;
   onRemove: (id: string) => void;
 };
 
-export function OffersForm({ offers, issues, inUse, onAdd, onChange, onRemove }: Props) {
+export function OffersForm({ offers, issues, usedBy, onAdd, onChange, onRemove }: Props) {
   return (
     <div className="grid gap-4">
-      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Ofertas (checkout)</p>
+      <header className="flex items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+          <ShoppingCart className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Checkout</p>
+          <h2 className="truncate font-heading font-bold">Ofertas ({offers.length})</h2>
+        </div>
+      </header>
       <p className="text-xs text-muted-foreground">
         As UTMs (e src/sck) da URL do quiz são repassadas ao checkout e substituem as que estiverem no link.
       </p>
       {offers.map((offer, i) => {
         const path = ["offers", i];
+        const uses = usedBy(offer.id);
         return (
-          <div key={offer.id} className="grid gap-3 rounded-lg border bg-background p-3">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Oferta {i + 1}</span>
+          <Section
+            key={offer.id}
+            title={`Oferta ${i + 1} · ${uses === 0 ? "sem etapa" : uses === 1 ? "usada por 1 etapa" : `usada por ${uses} etapas`}`}
+            aside={
               <button
                 type="button"
-                className="text-destructive disabled:opacity-40"
-                disabled={inUse(offer.id)}
-                title={inUse(offer.id) ? "Usada por um step" : undefined}
+                className="text-xs text-destructive disabled:opacity-40"
+                disabled={uses > 0}
+                title={uses > 0 ? "Tire a oferta das etapas que a usam antes de remover" : undefined}
                 onClick={() => onRemove(offer.id)}
               >
                 Remover
               </button>
-            </div>
+            }
+          >
             <div className="grid grid-cols-2 gap-2">
               <SelectField label="Plataforma" value={offer.provider} options={PROVIDERS} onChange={(provider) => onChange({ ...offer, provider })} />
               <TextField
@@ -97,10 +109,10 @@ export function OffersForm({ offers, issues, inUse, onAdd, onChange, onRemove }:
                 </Field>
               </>
             )}
-          </div>
+          </Section>
         );
       })}
-      <button type="button" className="rounded-lg border border-dashed py-2 text-sm hover:bg-muted" onClick={onAdd}>
+      <button type="button" className="rounded-lg border border-dashed py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" onClick={onAdd}>
         + Oferta
       </button>
     </div>
