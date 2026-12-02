@@ -8,7 +8,7 @@ import { BreakdownTable } from "@/features/dashboard/components/breakdown-table"
 import { buildEngagement, type Engagement } from "@/features/dashboard/engagement";
 import { ExperimentScoreboard } from "@/features/dashboard/components/experiment-scoreboard";
 import { FlowChart } from "@/features/dashboard/components/flow-chart";
-import { buildLane, type FlowLane } from "@/features/dashboard/flow";
+import { buildLane, compactRows, type FlowLane } from "@/features/dashboard/flow";
 import { biggestDrops, buildFunnel } from "@/features/dashboard/funnel";
 import { Chip, Kpi, Notice, Panel } from "@/features/dashboard/components/kit";
 import { experimentService } from "@/features/experiments/server";
@@ -41,7 +41,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
 
   const header = (
     <div>
-      <h2 className="text-2xl font-bold">Funil</h2>
+      <h2 className="sr-only">Funil</h2>
     </div>
   );
 
@@ -100,6 +100,12 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
     },
   );
 
+  // Sem teste A/B e com muitas etapas, o fluxo abre enxuto; ?fluxo=todas mostra cada etapa.
+  const allSteps = sp.fluxo === "todas";
+  const compact = lanes.length === 1 && !experiment && funnel.rows.length > 12 && !allSteps;
+  const shownLanes = compact ? [{ ...lanes[0], rows: compactRows(lanes[0].rows) }] : lanes;
+  const stepNumber = new Map(steps.map((s, i) => [s.id, i + 1]));
+
   const link = (patch: Partial<{ range: number; scope: string; exp: string; cut: Cut }>) => {
     const params = new URLSearchParams({ range: String(patch.range ?? query.days), scope: patch.scope ?? query.scope });
     const exp = patch.exp ?? expParam;
@@ -155,7 +161,9 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
           <ol className="grid gap-3 lg:grid-cols-3">
             {drops.map((d, i) => (
               <li key={d.key} className="grid content-start gap-1 rounded-lg border p-3">
-                <span className="text-xs font-semibold text-muted-foreground">#{i + 1}</span>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  #{i + 1} · {stepNumber.has(d.key) ? `etapa ${stepNumber.get(d.key)}` : "checkout"}
+                </span>
                 <span className="font-medium leading-snug">{d.label}</span>
                 <span className="text-sm tabular-nums">
                   <span className="font-semibold text-destructive">−{nf(d.lost)} pessoas</span>
@@ -169,11 +177,12 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
       )}
 
       <Panel
+        id="fluxo"
         title={experiment ? `Fluxo do teste A/B · ${experiment.name}` : "Fluxo das pessoas"}
         description={
           experiment
             ? `Desde ${new Date(experiment.startedAt).toLocaleString("pt-BR", tz)}${experiment.stoppedAt ? ` até ${new Date(experiment.stoppedAt).toLocaleString("pt-BR", tz)}` : " (rodando)"}. O filtro de dias não se aplica aqui.`
-            : "Quantas pessoas chegaram a cada etapa, até o checkout e a compra."
+            : compact ? "Quantas pessoas chegaram a cada etapa. Sequências sem queda grande (menos de 10%) ficam recolhidas." : "Quantas pessoas chegaram a cada etapa, até o checkout e a compra."
         }
         actions={
           experiments.length > 0 && (
@@ -189,9 +198,14 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
         }
       >
         {experiment && <ExperimentScoreboard lanes={lanes} days={expDays} />}
-        <div className={funnel.rows.length > 18 ? "max-h-[36rem] overflow-y-auto pr-1" : ""}>
-          <FlowChart lanes={lanes} />
+        <div className={!compact && funnel.rows.length > 18 ? "max-h-[36rem] overflow-y-auto pr-1" : ""}>
+          <FlowChart lanes={shownLanes} numbered={!compact} />
         </div>
+        {lanes.length === 1 && !experiment && funnel.rows.length > 12 && (
+          <Link href={`${link({})}${allSteps ? "" : "&fluxo=todas"}#fluxo`} scroll={false} className="justify-self-start text-sm font-medium text-primary underline-offset-2 hover:underline">
+            {allSteps ? "Recolher etapas sem queda grande" : `Mostrar as ${steps.length} etapas`}
+          </Link>
+        )}
         <p className="text-xs text-muted-foreground">Passe o mouse numa barra para ver pessoas, % do início e queda vs a etapa anterior. Em vermelho, quedas de 30% ou mais.</p>
       </Panel>
 

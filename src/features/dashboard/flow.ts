@@ -113,3 +113,47 @@ export function verdict(keys: string[], chances: number[], days: number, metricT
   if (chances[top] >= DECISION.minChance) return { kind: "winner", key: keys[top] };
   return { kind: "waiting", reason: `Nenhuma variante passou de ${DECISION.minChance * 100}% ainda` };
 }
+
+const isEndKey = (key: string) => key === "checkout" || key === "purchase";
+
+/**
+ * Fluxo enxuto: recolhe sequências de etapas com queda menor que `threshold` numa linha só.
+ * A primeira etapa, as quedas grandes, o checkout e a compra ficam sempre. Os rótulos já saem numerados.
+ */
+export function compactRows(rows: FunnelRow[], threshold = 0.1): FunnelRow[] {
+  const out: FunnelRow[] = [];
+  let run: { start: number; rows: FunnelRow[] } | null = null;
+  const flush = () => {
+    if (!run) return;
+    const first = run.start + 1;
+    const last = run.start + run.rows.length;
+    if (run.rows.length === 1) {
+      out.push({ ...run.rows[0], label: `${first}. ${run.rows[0].label}` });
+    } else {
+      const end = run.rows[run.rows.length - 1];
+      const before = out[out.length - 1];
+      out.push({
+        key: `group-${first}-${last}`,
+        label: `${first}–${last}. ${run.rows.length} etapas sem queda`,
+        sessions: end.sessions,
+        fromStart: end.fromStart,
+        dropFromPrevious: before && before.sessions > 0 ? Math.round((1 - end.sessions / before.sessions) * 10_000) / 10_000 : 0,
+      });
+    }
+    run = null;
+  };
+  rows.forEach((row, i) => {
+    if (isEndKey(row.key)) {
+      flush();
+      out.push(row);
+    } else if (i === 0 || row.dropFromPrevious >= threshold) {
+      flush();
+      out.push({ ...row, label: `${i + 1}. ${row.label}` });
+    } else {
+      run ??= { start: i, rows: [] };
+      run.rows.push(row);
+    }
+  });
+  flush();
+  return out;
+}
