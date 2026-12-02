@@ -18,7 +18,7 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/studio
   const match = (name: string) => !q || name.toLowerCase().includes(q.toLowerCase());
   const own = templates.filter((t) => !t.builtIn && match(t.name));
   const builtIn = templates.filter((t) => t.builtIn && match(t.name));
-  const useHref = (id: string) => `/?${new URLSearchParams({ novo: "1", template: id })}#novo-quiz`;
+  const hrefFor = (id: string) => `/?${new URLSearchParams({ novo: "1", template: id })}#novo-quiz`;
 
   const card = (t: (typeof templates)[number]) => (
     <li key={t.id} className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
@@ -30,7 +30,7 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/studio
         {t.builtIn ? "Incluído no Anzol" : `Salvo em ${dateFormat.format(new Date(t.createdAt))} · ${t.createdBy}`}
       </span>
       <span className="mt-auto flex flex-wrap items-center gap-2">
-        <Link href={useHref(t.id)} className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+        <Link href={hrefFor(t.id)} className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
           Usar template
         </Link>
         {!t.builtIn && (
