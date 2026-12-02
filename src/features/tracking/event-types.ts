@@ -21,6 +21,8 @@ export const TrackRequest = z.object({
   eventId: z.uuid(),
   type: z.enum(TRACK_TYPES),
   sessionId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+  // Versão que o visitante viu (teste A/B). O servidor só aceita a publicada ou uma variante do teste ativo.
+  versionId: z.uuid().optional(),
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60).nullable(),
   stepId: Id.optional(),
   videoSecond: z.number().int().min(0).max(MAX_VIDEO_SECOND).optional(),

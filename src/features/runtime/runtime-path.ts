@@ -4,7 +4,7 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export type RuntimePath = { host: string; slug: string | null };
 
-// Params da rota /r/[host]/[[...slug]]: raiz = quiz padrão do domínio, /{slug} = outro quiz.
+// Params da rota /r/[host]/[ab]/[[...slug]]: raiz = quiz padrão do domínio, /{slug} = outro quiz.
 export function parseRuntimePath(rawHost: string, segments: string[] | undefined): RuntimePath | null {
   let decoded: string;
   try {

@@ -18,6 +18,7 @@ type Options = {
   enabled: boolean;
   locale: string;
   slug: string | null;
+  versionId?: string; // versão vista (teste A/B)
   pixelId?: string;
   ga4Id?: string;
   describeStep?: (stepId: string) => Ga4Step | undefined; // tipo e posição do step para o funil no GA4
@@ -46,7 +47,7 @@ function firstTouchUtm() {
   return utm;
 }
 
-export function useTracker({ enabled, locale, slug, pixelId, ga4Id, describeStep }: Options) {
+export function useTracker({ enabled, locale, slug, versionId, pixelId, ga4Id, describeStep }: Options) {
   const [consent, setConsent] = useState<ConsentState>("pending");
   const consentRef = useRef<ConsentState>("pending");
   const queued = useRef<{ name: MetaEventName; eventId: string }[]>([]);
@@ -119,6 +120,7 @@ export function useTracker({ enabled, locale, slug, pixelId, ga4Id, describeStep
         type,
         sessionId: readSessionId() ?? crypto.randomUUID().replace(/-/g, ""),
         slug,
+        versionId,
         stepId,
         videoSecond: extra?.videoSecond,
         optionIds: extra?.optionIds?.length ? [...extra.optionIds] : undefined,
@@ -144,7 +146,7 @@ export function useTracker({ enabled, locale, slug, pixelId, ga4Id, describeStep
         return type === "lead" ? { ok: false } : { ok: true };
       }
     },
-    [enabled, slug, pixelId, ga4Id, describeStep, readiness],
+    [enabled, slug, versionId, pixelId, ga4Id, describeStep, readiness],
   );
 
   const choose = useCallback((granted: boolean) => {
