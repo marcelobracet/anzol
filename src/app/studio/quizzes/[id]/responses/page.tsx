@@ -146,6 +146,8 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
               name="q"
               defaultValue={search}
               placeholder="Pesquisar nome, e-mail ou telefone"
+              aria-label="Pesquisar pessoas por nome, e-mail ou telefone"
+              type="search"
               className="h-9 w-64 rounded-lg border bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
             <button className="h-9 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">Buscar</button>
