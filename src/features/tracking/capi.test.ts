@@ -58,3 +58,12 @@ describe("sendCapiEvent", () => {
     await expect(sendCapiEvent({ pixelId: "1", token: "t", event: buildCapiEvent(base) }, fetchFn)).rejects.toThrow("Invalid token");
   });
 });
+
+describe("external_id e custom_data", () => {
+  it("faz hash do external_id e junta parâmetros extras ao valor", async () => {
+    const { buildCapiEvent: build, sha256: hash } = await import("./capi");
+    const event = build({ eventName: "Purchase", eventId: "e", eventTime: 1, sourceUrl: "https://x.com", externalId: "vid", custom: { ab_variant: "A" }, value: { amount: 10, currency: "brl" } });
+    expect(event.user_data).toMatchObject({ external_id: [hash("vid")] });
+    expect(event.custom_data).toEqual({ ab_variant: "A", value: 10, currency: "BRL" });
+  });
+});

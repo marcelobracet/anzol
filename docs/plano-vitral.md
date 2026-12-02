@@ -27,7 +27,7 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 - [x] Variantes = versões publicadas do quiz (2 ou 3, com peso), iniciadas e encerradas na tela de Versões. Migration `0009_experiments.sql`.
 - [x] Sorteio fixo por visitante (cookie `anzol_vid`, token no caminho interno, página segue em cache); `?ab=X` força a variante.
 - [x] Versão vista gravada em todo evento (validada no servidor) e na compra pelo `xcod`.
-- [ ] Variante também como parâmetro no GA4 e no Meta.
+- [x] Variante também como parâmetro no GA4 e no Meta (`ab_variant` no Pixel, na CAPI, no GA4 e no Purchase).
 - [ ] Teste no meio do fluxo (ponto de divisão dentro da versão). Depende de desvios no schema/player/editor: combinar com o Marcelo.
 - [ ] Diagrama de fluxo (Sankey) por etapa, versão e caminho na tela de Funil, com placar do teste (entra na fase 5).
 
@@ -56,9 +56,10 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 ## Fase 7 — Eventos que faltam
 
 - [ ] Webhook: abandono de carrinho, boleto/Pix gerado, recusa, upsell/downsell ligado ao pedido principal.
-- [ ] Visitante persistente (não só `sessionStorage`), dispositivo, país, referrer e `fbclid` gravados.
-- [ ] `external_id` e `value`/`currency` nos eventos da Meta.
-- [ ] Padrão de UTM com os IDs dinâmicos da Meta (campanha, conjunto, anúncio).
+- [x] Visitante persistente (cookie `anzol_vid`), dispositivo, país, referrer e `fbclid` gravados em `events` (migration 0010).
+- [x] `external_id` (hash do visitante) na CAPI, inclusive no Purchase; `value`/`currency` no Purchase.
+- [ ] `value`/`currency` no InitiateCheckout (precisa do preço da oferta no clique).
+- [x] Padrão de UTM com os IDs dinâmicos da Meta (campanha, conjunto, anúncio): `docs/utm-padrao.md`.
 
 ## Opcional
 

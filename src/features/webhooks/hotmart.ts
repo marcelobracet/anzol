@@ -115,6 +115,8 @@ export function buildPurchaseEvent(purchase: ParsedPurchase, session: CheckoutSe
     fbp: session.fbp ?? undefined,
     fbc: session.fbc ?? undefined,
     country: purchase.country ?? session.country ?? undefined,
+    externalId: session.visitorId ?? undefined,
+    custom: session.abVariant ? { ab_variant: session.abVariant } : undefined,
     lead: buyer,
     value: purchase.amount !== null && purchase.currency ? { amount: purchase.amount, currency: purchase.currency } : undefined,
   });

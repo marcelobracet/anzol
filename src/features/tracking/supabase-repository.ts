@@ -16,6 +16,12 @@ export function createSupabaseTrackingRepository(db: SupabaseClient): TrackingRe
         type: event.type,
         video_second: event.videoSecond,
         utm: event.utm,
+        visitor_id: event.visitorId,
+        device: event.device,
+        country: event.country,
+        referrer: event.referrer,
+        fbclid: event.fbclid,
+        ab_variant: event.abVariant,
         // Só no evento answer: os demais continuam gravando mesmo antes da migração 0006.
         ...(event.optionIds ? { option_ids: event.optionIds } : {}),
       });
@@ -50,6 +56,8 @@ export function createSupabaseTrackingRepository(db: SupabaseClient): TrackingRe
           country: session.country,
           source_url: session.sourceUrl,
           utm: session.utm,
+          visitor_id: session.visitorId,
+          ab_variant: session.abVariant,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "xcod" },

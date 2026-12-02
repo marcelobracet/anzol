@@ -16,20 +16,30 @@ type CapiInput = {
   fbc?: string;
   country?: string;
   lead?: { email?: string; phone?: string; name?: string };
+  // Id persistente do visitante (cookie anzol_vid), com hash. Liga eventos de sessões diferentes.
+  externalId?: string;
+  // Parâmetros extras em custom_data (ex.: ab_variant).
+  custom?: Record<string, string>;
   // Só no Purchase: valor e moeda da compra.
   value?: { amount: number; currency: string };
 };
 
 // Normalização e hash conforme a Meta: minúsculas, sem espaços; telefone só com dígitos.
-function hashedUserData({ lead, country }: Pick<CapiInput, "lead" | "country">) {
+function hashedUserData({ lead, country, externalId }: Pick<CapiInput, "lead" | "country" | "externalId">) {
   const firstName = lead?.name?.trim().split(/\s+/)[0]?.toLowerCase();
   const entries: [string, string | undefined][] = [
     ["em", lead?.email?.trim().toLowerCase()],
     ["ph", lead?.phone?.replace(/\D/g, "")],
     ["fn", firstName],
     ["country", country?.toLowerCase()],
+    ["external_id", externalId],
   ];
   return Object.fromEntries(entries.filter(([, v]) => v).map(([k, v]) => [k, [sha256(v!)]]));
+}
+
+function customData({ value, custom }: Pick<CapiInput, "value" | "custom">) {
+  const data = { ...custom, ...(value ? { value: value.amount, currency: value.currency.toUpperCase() } : {}) };
+  return Object.keys(data).length ? { custom_data: data } : {};
 }
 
 export function buildCapiEvent(input: CapiInput) {
@@ -48,7 +58,7 @@ export function buildCapiEvent(input: CapiInput) {
     action_source: "website" as const,
     event_source_url: input.sourceUrl,
     user_data: { ...browser, ...hashedUserData(input) },
-    ...(input.value ? { custom_data: { value: input.value.amount, currency: input.value.currency.toUpperCase() } } : {}),
+    ...customData(input),
   };
 }
 

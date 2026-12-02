@@ -45,6 +45,8 @@ export function createSupabasePurchaseStore(db: SupabaseClient) {
         country: data.country,
         sourceUrl: data.source_url,
         utm: data.utm ?? {},
+        visitorId: data.visitor_id ?? null,
+        abVariant: data.ab_variant ?? null,
       };
     },
   };
