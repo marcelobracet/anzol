@@ -1,6 +1,7 @@
 import "server-only";
 import { devMemoryEnabled, devMemoryStore } from "@/lib/dev/memory-store";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { CUTS, type BreakdownCount, type Cut } from "./breakdown";
 import type { EventCount } from "./funnel";
 import type { RetentionRow } from "./retention";
 
@@ -135,5 +136,67 @@ export async function loadVersionStats(quizId: string, versionId: string, range:
       sessions: Number(r.sessions),
     })),
     purchases: { count: purchases.data?.length ?? 0, revenue: [...revenue].map(([currency, amount]) => ({ currency, amount })) },
+  };
+}
+
+const CUT_FIELD = {
+  device: (e: DevEvent) => e.device,
+  country: (e: DevEvent) => e.country,
+  ab_variant: (e: DevEvent) => e.abVariant,
+  utm_source: (e: DevEvent) => e.utm.utm_source,
+  utm_campaign: (e: DevEvent) => e.utm.utm_campaign,
+  utm_content: (e: DevEvent) => e.utm.utm_content,
+} satisfies Record<Cut, (e: DevEvent) => string | null | undefined>;
+type DevEvent = ReturnType<typeof devMemoryStore>["tracking"]["events"][number];
+
+function devBreakdown(quizId: string, { versionId }: Filter, cut: Cut): BreakdownCount[] {
+  const events = devMemoryStore().tracking.events.filter((e) => e.quizId === quizId && (!versionId || e.versionId === versionId));
+  const valueOf = new Map<string, string>();
+  for (const e of events) if (!valueOf.has(e.sessionId)) valueOf.set(e.sessionId, CUT_FIELD[cut](e) ?? "");
+  const groups = new Map<string, Set<string>>();
+  for (const e of events) {
+    const key = `${valueOf.get(e.sessionId)}|${e.type}|${e.stepId ?? ""}`;
+    groups.set(key, (groups.get(key) ?? new Set()).add(e.sessionId));
+  }
+  return [...groups].map(([key, sessions]) => {
+    const [value, type, stepId] = key.split("|");
+    return { value, type, stepId: stepId || null, sessions: sessions.size };
+  });
+}
+
+/** Funil por corte (dispositivo, país, variante ou UTM do primeiro toque) e compras por UTM, quando o corte existe na compra. */
+export async function loadBreakdown(
+  quizId: string,
+  filter: Filter,
+  cut: Cut,
+): Promise<{ counts: BreakdownCount[]; purchases: Map<string, number> | null }> {
+  const purchaseKey = CUTS[cut].purchaseKey;
+  if (devMemoryEnabled()) return { counts: devBreakdown(quizId, filter, cut), purchases: purchaseKey ? new Map() : null };
+  const db = supabaseAdmin();
+  const [events, purchases] = await Promise.all([
+    db.rpc("funnel_breakdown", { p_quiz_id: quizId, p_version_id: filter.versionId, p_from: filter.from, p_to: filter.to, p_dimension: cut }),
+    purchaseKey
+      ? db.from("purchases").select("utm").eq("quiz_id", quizId).eq("status", "approved").gte("created_at", filter.from).lt("created_at", filter.to)
+      : Promise.resolve(null),
+  ]);
+  if (events.error) throw new Error(`Supabase funnel_breakdown: ${events.error.message}`);
+  if (purchases?.error) throw new Error(`Supabase purchases: ${purchases.error.message}`);
+
+  let byValue: Map<string, number> | null = null;
+  if (purchaseKey && purchases) {
+    byValue = new Map();
+    for (const p of purchases.data ?? []) {
+      const value = String((p.utm as Record<string, unknown> | null)?.[purchaseKey] ?? "");
+      byValue.set(value, (byValue.get(value) ?? 0) + 1);
+    }
+  }
+  return {
+    counts: (events.data ?? []).map((r: { value: string; type: string; step_id: string | null; sessions: number }) => ({
+      value: r.value,
+      type: r.type,
+      stepId: r.step_id,
+      sessions: Number(r.sessions),
+    })),
+    purchases: byValue,
   };
 }

@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
+import { buildBreakdown, CUTS, parseCut, type BreakdownRow, type Cut } from "@/features/dashboard/breakdown";
+import { BreakdownTable } from "@/features/dashboard/components/breakdown-table";
 import { buildEngagement, type Engagement } from "@/features/dashboard/engagement";
 import { ExperimentScoreboard } from "@/features/dashboard/components/experiment-scoreboard";
 import { FlowChart } from "@/features/dashboard/components/flow-chart";
@@ -15,7 +17,7 @@ import { parseFunnelQuery } from "@/features/dashboard/query";
 import { RetentionCard } from "@/features/dashboard/components/retention-card";
 import { buildRetention } from "@/features/dashboard/retention";
 import { loadDepth } from "@/features/dashboard/responses";
-import { loadFunnelStats, loadRetentionStats, loadVersionStats } from "@/features/dashboard/stats";
+import { loadBreakdown, loadFunnelStats, loadRetentionStats, loadVersionStats } from "@/features/dashboard/stats";
 import { quizService } from "@/features/quiz/server";
 import { playableSteps } from "@/features/runtime/engine";
 
@@ -88,10 +90,22 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
       )
     : [buildLane({ key: "all", label: query.scope === "current" ? `Versão ${version.versionNumber}` : "Todas as versões", versionNumber: null, steps, counts: stats.counts, purchases: stats.purchases })];
 
-  const link = (patch: Partial<{ range: number; scope: string; exp: string }>) => {
+  // Funil por corte (?cut=). Sem a migração 0011 a seção mostra o aviso e o resto segue.
+  const cut: Cut = parseCut(sp.cut) ?? "device";
+  const breakdown: BreakdownRow[] | null = await loadBreakdown(quiz.id, filter, cut).then(
+    ({ counts, purchases }) => buildBreakdown(cut, steps, counts, purchases),
+    (error: unknown) => {
+      console.error("[funnel] cortes indisponíveis", String(error));
+      return null;
+    },
+  );
+
+  const link = (patch: Partial<{ range: number; scope: string; exp: string; cut: Cut }>) => {
     const params = new URLSearchParams({ range: String(patch.range ?? query.days), scope: patch.scope ?? query.scope });
     const exp = patch.exp ?? expParam;
     if (exp) params.set("exp", exp);
+    const nextCut = patch.cut ?? (sp.cut ? cut : undefined);
+    if (nextCut) params.set("cut", nextCut);
     return `?${params}`;
   };
   const chip = (active: boolean) => `rounded-md border px-2.5 py-1 text-sm ${active ? "bg-foreground text-background" : "bg-background hover:bg-muted"}`;
@@ -187,6 +201,31 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
           {experiment && <ExperimentScoreboard lanes={lanes} days={expDays} />}
           <FlowChart lanes={lanes} />
           <p className="text-xs text-muted-foreground">Passe o mouse numa barra para ver pessoas, % do início e queda vs a etapa anterior. Em vermelho, quedas de 30% ou mais.</p>
+        </CardContent>
+      </Card>
+
+      <Card id="cortes" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle>Por {CUTS[cut].label.toLowerCase()}</CardTitle>
+          <div className="flex flex-wrap items-center gap-2 pt-2" role="group" aria-label="Cortar o funil por">
+            {(Object.keys(CUTS) as Cut[]).map((c) => (
+              <Link key={c} href={`${link({ cut: c })}#cortes`} scroll={false} className={chip(cut === c)} aria-current={cut === c ? "true" : undefined}>
+                {CUTS[c].label}
+              </Link>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {breakdown ? (
+            <BreakdownTable rows={breakdown} cutLabel={CUTS[cut].label} />
+          ) : (
+            <p className="rounded-md border border-warning-border bg-warning-surface p-3 text-sm text-warning">
+              Cortes indisponíveis: aplique a migração <code>0011_funil_cortes.sql</code> no Supabase.
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Cada sessão conta no grupo do primeiro acesso (UTM do primeiro toque). Compras só aparecem nos cortes de UTM, que vêm junto com a compra.
+          </p>
         </CardContent>
       </Card>
 
