@@ -19,6 +19,8 @@ export function newBlock(type: BlockType): Block {
       return { id, type, items: ["Semana 1 · Começo", "Semana 2 · Ritmo", "Semana 3 · Avanço", "Semana 4 · Resultado"] };
     case "media":
       return { id, type };
+    case "voiceNote":
+      return { id, type, voiceNote: { senderName: "Equipe", senderColor: "#1f9d55", ambience: { kind: "none", volume: 20 } } };
   }
 }
 

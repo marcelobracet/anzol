@@ -12,6 +12,7 @@ import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
 import { SelectField, SortableItem, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
+import { VoiceNoteField } from "../components/voice-note-field";
 import { errorAt } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 import { RICH_TEXT_HINT } from "./info-form";
@@ -24,8 +25,10 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   quote: "Depoimento",
   timeline: "Linha do tempo",
   media: "Imagem ou GIF",
+  voiceNote: "Áudio do WhatsApp",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
+const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
 
 type QuestionStep = Extract<Step, { type: "question" }>;
 
@@ -45,6 +48,8 @@ function summary(block: Block): string {
       return block.items.join(" · ");
     case "media":
       return block.caption ?? (block.media ? "Imagem" : "Sem imagem");
+    case "voiceNote":
+      return block.voiceNote.audio ? block.voiceNote.senderName : "Sem áudio";
   }
 }
 
@@ -118,7 +123,7 @@ function AnswerCardFields({ block, update, questions }: { block: Extract<Block, 
   );
 }
 
-function BlockFields({ block, update, questions, cloudName }: { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string }) {
+function BlockFields({ block, update, questions, cloudName, quizId }: { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string }) {
   switch (block.type) {
     case "title":
       return <TextField label="Título" hint="==trecho== fica na cor de destaque" value={block.text} onChange={(text) => update({ ...block, text })} />;
@@ -161,10 +166,13 @@ function BlockFields({ block, update, questions, cloudName }: { block: Block; up
           <TextField label="Legenda" value={block.caption} onChange={(caption) => update({ ...block, caption: caption || undefined })} />
         </>
       );
+    case "voiceNote":
+      // Remover dentro do campo volta ao padrão; para tirar o bloco, use a lixeira.
+      return <VoiceNoteField value={block.voiceNote} quizId={quizId} onChange={(voiceNote) => update({ ...block, voiceNote: voiceNote ?? newBlockVoice() })} />;
   }
 }
 
-export function BlocksForm({ step, onChange, issues, cloudName, steps = [], activeBlockId, onActiveBlock }: StepFormProps<BlocksStep>) {
+export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = [], activeBlockId, onActiveBlock }: StepFormProps<BlocksStep>) {
   const dndId = useId();
   const [localOpen, setLocalOpen] = useState<string | null>(step.blocks[0]?.id ?? null);
   // Com a prévia ligada, o bloco aberto vem de fora (clicar na prévia abre aqui).
@@ -254,7 +262,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, steps = [], acti
                       </div>
                       {expanded && (
                         <div className="grid gap-3">
-                          <BlockFields block={block} update={update} questions={questions} cloudName={cloudName} />
+                          <BlockFields block={block} update={update} questions={questions} cloudName={cloudName} quizId={quizId} />
                         </div>
                       )}
                     </>

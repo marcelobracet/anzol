@@ -1,5 +1,6 @@
 import { Check, Clock, Droplet, Heart, Leaf, Shield, Smile, Sparkles, Star, Sun, type LucideIcon } from "lucide-react";
 import { MediaView } from "@/features/media/components/media-view";
+import { VoiceNoteView } from "@/features/media/voice-note/voice-note-view";
 import { StickyCta } from "@/features/runtime/components/quiz-button";
 import { RichText } from "@/features/runtime/components/rich-text";
 import { interpolate, type InterpolationContext } from "@/features/runtime/interpolate";
@@ -71,6 +72,8 @@ export function BlockView({ block, ctx, cloudName, priority }: { block: Block; c
           ))}
         </ol>
       );
+    case "voiceNote":
+      return block.voiceNote.audio ? <VoiceNoteView note={block.voiceNote} /> : null;
     case "media":
       if (!block.media) return null;
       return (
