@@ -20,9 +20,9 @@ export default async function VersionPreviewPage({ params }: PageProps<"/studio/
     <div className="mx-auto grid max-w-3xl justify-items-center gap-4 px-4 py-8">
       <div className="justify-self-start">
         <Link href={`/quizzes/${id}/versions`} className="text-sm text-muted-foreground hover:text-foreground">← Versões</Link>
-        <h1 className="mt-2 text-2xl font-semibold">
-          {quiz.name} · versão {version.versionNumber}
-        </h1>
+        <h2 className="mt-2 text-2xl font-bold">
+          Versão {version.versionNumber}
+        </h2>
       </div>
       <Preview
         document={version.document}

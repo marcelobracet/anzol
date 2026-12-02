@@ -29,8 +29,7 @@ export default async function VersionsPage({ params }: PageProps<"/studio/quizze
   return (
     <div className="mx-auto grid max-w-3xl gap-6 px-4 py-8">
       <div>
-        <Link href={`/quizzes/${quiz.id}`} className="text-sm text-muted-foreground hover:text-foreground">← Voltar ao editor</Link>
-        <h1 className="mt-2 text-2xl font-semibold">Versões · {quiz.name}</h1>
+        <h2 className="text-2xl font-bold">Versões e teste A/B</h2>
         <p className="text-sm text-muted-foreground">
           Cada publicação congela uma versão. “Colocar no ar” volta a publicação para ela na hora, sem mexer no rascunho.
         </p>

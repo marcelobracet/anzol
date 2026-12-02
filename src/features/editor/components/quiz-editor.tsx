@@ -1,9 +1,7 @@
 "use client";
 
-import { BarChart3, Eye, History, ListOrdered, MessageSquareText, Paintbrush, Pencil, Settings, ShoppingCart } from "lucide-react";
-import Link from "next/link";
+import { Eye, ListOrdered, Paintbrush, Pencil, ShoppingCart } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import type { Step } from "@/features/steps/schema";
 import {
@@ -80,13 +78,9 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
   const statusText = !valid ? "Corrija os campos para salvar" : autosave.status === "error" ? autosave.error : STATUS_TEXT[autosave.status];
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] flex-col">
+    <div className="flex h-[calc(100dvh-8.5rem)] flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-background px-3 py-2 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <h1 className="truncate font-semibold">{quiz.name}</h1>
-          <Badge variant={quiz.status === "published" ? "default" : "secondary"} className="shrink-0">
-            {quiz.status === "published" ? "Publicado" : "Rascunho"}
-          </Badge>
           <span className={`hidden truncate text-xs sm:inline ${!valid || autosave.status === "error" ? "text-destructive" : "text-muted-foreground"}`} role="status">
             {statusText}
           </span>
@@ -103,18 +97,6 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
               Ver no ar ↗
             </a>
           )}
-          <Link href={`/quizzes/${quiz.id}/versions`} className={navLink} title="Versões">
-            <History className="size-4" /> <span className="hidden sm:inline">Versões</span>
-          </Link>
-          <Link href={`/quizzes/${quiz.id}/funnel`} className={navLink} title="Funil e retenção">
-            <BarChart3 className="size-4" /> <span className="hidden sm:inline">Funil</span>
-          </Link>
-          <Link href={`/quizzes/${quiz.id}/responses`} className={navLink} title="Respostas das pessoas">
-            <MessageSquareText className="size-4" /> <span className="hidden sm:inline">Respostas</span>
-          </Link>
-          <Link href={`/quizzes/${quiz.id}/settings`} className={navLink} title="Configurações">
-            <Settings className="size-4" /> <span className="hidden sm:inline">Configurações</span>
-          </Link>
         </nav>
       </div>
 

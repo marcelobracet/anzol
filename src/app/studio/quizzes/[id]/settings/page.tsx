@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -27,8 +26,7 @@ export default async function QuizSettingsPage({ params }: PageProps<"/studio/qu
   return (
     <div className="mx-auto grid max-w-3xl gap-6 px-4 py-8">
       <div>
-        <Link href={`/quizzes/${quiz.id}`} className="text-sm text-muted-foreground hover:text-foreground">← Voltar ao editor</Link>
-        <h1 className="mt-2 text-2xl font-semibold">{quiz.name}</h1>
+        <h2 className="text-2xl font-bold">Configurações</h2>
       </div>
 
       <Card>
