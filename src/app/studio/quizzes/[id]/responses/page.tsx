@@ -34,8 +34,7 @@ export default async function ResponsesPage({ params, searchParams }: PageProps<
 
   const header = (
     <div>
-      <Link href={`/quizzes/${quiz.id}/funnel`} className="text-sm text-muted-foreground hover:text-foreground">← Funil</Link>
-      <h1 className="mt-2 text-2xl font-semibold">Respostas · {quiz.name}</h1>
+      <h2 className="text-2xl font-bold">Respostas</h2>
     </div>
   );
   if (!version) {

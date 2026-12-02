@@ -39,8 +39,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
 
   const header = (
     <div>
-      <Link href={`/quizzes/${quiz.id}`} className="text-sm text-muted-foreground hover:text-foreground">← Voltar ao editor</Link>
-      <h1 className="mt-2 text-2xl font-semibold">Funil · {quiz.name}</h1>
+      <h2 className="text-2xl font-bold">Funil</h2>
     </div>
   );
 
