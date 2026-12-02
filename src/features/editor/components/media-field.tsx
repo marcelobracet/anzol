@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { z } from "zod";
 import { MediaView } from "@/features/media/components/media-view";
 import { uploadedToMedia } from "@/features/media/upload-media";
@@ -36,9 +36,13 @@ async function upload(file: File): Promise<ImageLike> {
 export function MediaField<M extends AnyMedia>({ label, value, onChange, cloudName, allowAnimated = true }: Props<M>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const accept = allowAnimated ? "image/png,image/jpeg,image/webp,image/gif" : "image/png,image/jpeg,image/webp";
 
   async function onFile(file: File | undefined) {
     if (!file) return;
+    if (!accept.split(",").includes(file.type)) return setError(allowAnimated ? "Use PNG, JPG, WebP ou GIF" : "Use PNG, JPG ou WebP");
     if (file.size > MAX_BYTES) return setError("Arquivo acima de 10 MB");
     setBusy(true);
     setError(undefined);
@@ -56,15 +60,42 @@ export function MediaField<M extends AnyMedia>({ label, value, onChange, cloudNa
   return (
     <div className="grid gap-2">
       <Field label={label} error={error}>
+        {/* Área de soltar: arrastar o arquivo, clicar para escolher ou colar (Cmd+V) com ela focada. */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-disabled={busy}
+          onClick={() => !busy && input.current?.click()}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !busy && (e.preventDefault(), input.current?.click())}
+          onDragOver={(e: DragEvent) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e: DragEvent) => {
+            e.preventDefault();
+            setOver(false);
+            if (!busy) void onFile(e.dataTransfer.files?.[0]);
+          }}
+          onPaste={(e: ClipboardEvent) => !busy && void onFile(e.clipboardData.files?.[0])}
+          className={`grid cursor-pointer place-items-center gap-1 rounded-lg border-2 border-dashed px-3 py-5 text-center text-xs transition-colors ${
+            over ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
+          } ${busy ? "pointer-events-none opacity-60" : ""}`}
+        >
+          <span className="text-sm font-medium">{busy ? "Enviando…" : over ? "Solte para enviar" : "Arraste a imagem aqui"}</span>
+          <span className="text-muted-foreground">ou clique para escolher · Cmd+V para colar · até 10 MB</span>
+        </div>
         <input
+          ref={input}
           type="file"
-          accept={allowAnimated ? "image/png,image/jpeg,image/webp,image/gif" : "image/png,image/jpeg,image/webp"}
-          disabled={busy}
-          className="text-xs file:mr-2 file:rounded file:border file:bg-background file:px-2 file:py-1"
-          onChange={(e) => void onFile(e.target.files?.[0])}
+          accept={accept}
+          hidden
+          onChange={(e) => {
+            void onFile(e.target.files?.[0]);
+            e.target.value = ""; // permite reenviar o mesmo arquivo
+          }}
         />
       </Field>
-      {busy && <p className="text-xs text-muted-foreground">Enviando…</p>}
       {value && value.kind !== "video" && (
         <div className="grid gap-2 rounded-md border p-2">
           <div className="max-w-40">

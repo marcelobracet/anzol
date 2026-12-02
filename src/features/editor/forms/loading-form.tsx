@@ -2,15 +2,22 @@
 
 import type { LoadingStep } from "@/features/steps/loading/schema";
 import { ItemList, NumberField, TextField } from "../components/fields";
+import { MediaField } from "../components/media-field";
 import { errorAt } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 
 type Message = LoadingStep["messages"][number];
 
-export function LoadingForm({ step, onChange, issues }: StepFormProps<LoadingStep>) {
+export function LoadingForm({ step, onChange, issues, cloudName }: StepFormProps<LoadingStep>) {
   const set = (patch: Partial<LoadingStep>) => onChange({ ...step, ...patch });
   return (
     <div className="grid gap-4">
+      <MediaField
+        label="Imagem ou GIF (acima do título)"
+        value={step.media}
+        cloudName={cloudName}
+        onChange={(media) => set({ media: media?.kind === "image" || media?.kind === "animated" ? media : undefined })}
+      />
       <TextField label="Título" value={step.title} onChange={(title) => set({ title })} error={errorAt(issues, "title")} />
       <h3 className="text-sm font-semibold">Mensagens</h3>
       <ItemList<Message>

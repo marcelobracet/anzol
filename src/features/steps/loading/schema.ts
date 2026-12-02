@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { StepBase, Text } from "../shared/primitives";
+import { AnimatedMedia, ImageMedia, StepBase, Text } from "../shared/primitives";
 
 export const LoadingStep = StepBase.extend({
   type: z.literal("loading"),
+  // Imagem ou GIF acima do título (ex.: antes/depois, rosto com zonas marcadas).
+  media: z.union([ImageMedia, AnimatedMedia]).optional(),
   title: Text.min(1),
   messages: z
     .array(z.object({ text: Text.min(1), durationMs: z.number().int().min(300).max(10_000) }))

@@ -1,6 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 export const control =
   "w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive";
@@ -141,7 +145,32 @@ export function OptionalColorField({ label, value, fallback, onChange }: { label
   );
 }
 
-// Lista de itens com adicionar/remover/reordenar; cada item renderiza o próprio formulário.
+function SortableItem({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const handle = (
+    <button
+      type="button"
+      ref={setActivatorNodeRef}
+      {...attributes}
+      {...listeners}
+      aria-label="Arrastar para reordenar"
+      className="cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-muted active:cursor-grabbing"
+    >
+      <GripVertical className="size-4" />
+    </button>
+  );
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`grid gap-2 rounded-lg border bg-background p-3 ${isDragging ? "relative z-10 shadow-lg ring-2 ring-primary/40" : ""}`}
+    >
+      {children(handle)}
+    </div>
+  );
+}
+
+// Lista de itens com adicionar/remover/reordenar (arrastando pela alça ou com o teclado); cada item renderiza o próprio formulário.
 export function ItemList<T>({
   items,
   onChange,
@@ -159,37 +188,53 @@ export function ItemList<T>({
   max?: number;
   addLabel: string;
 }) {
+  const dndId = useId(); // id estável evita divergência de hidratação no aria-describedby
+  // Os itens não têm id próprio (ex.: mensagens do carregamento): a posição serve de id, como a key antiga.
+  const keys = items.map((_, i) => `${dndId}-${i}`);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
   const update = (index: number, item: T) => onChange(items.map((current, i) => (i === index ? item : current)));
-  const move = (index: number, delta: number) => {
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    const next = [...items];
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
+  const remove = (index: number) => onChange(items.filter((_, i) => i !== index));
+  const add = () => onChange([...items, create()]);
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = keys.indexOf(String(active.id));
+    const to = keys.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    onChange(arrayMove(items, from, to));
   };
-  const button = "rounded px-1.5 text-xs text-muted-foreground hover:bg-muted disabled:opacity-30";
 
   return (
     <div className="grid gap-3">
-      {items.map((item, index) => (
-        <div key={index} className="grid gap-2 rounded-lg border bg-background p-3">
-          <div className="flex justify-end gap-1">
-            <button type="button" className={button} disabled={index === 0} onClick={() => move(index, -1)} aria-label="Subir">↑</button>
-            <button type="button" className={button} disabled={index === items.length - 1} onClick={() => move(index, 1)} aria-label="Descer">↓</button>
-            <button
-              type="button"
-              className={button}
-              disabled={items.length <= min}
-              onClick={() => onChange(items.filter((_, i) => i !== index))}
-            >
-              Remover
-            </button>
-          </div>
-          {render(item, (next) => update(index, next), index)}
-        </div>
-      ))}
+      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+          {items.map((item, index) => (
+            <SortableItem key={keys[index]} id={keys[index]}>
+              {(handle) => (
+                <>
+                  <div className="flex items-center justify-between gap-1">
+                    {handle}
+                    <button
+                      type="button"
+                      className="rounded px-1.5 text-xs text-muted-foreground hover:bg-muted disabled:opacity-30"
+                      disabled={items.length <= min}
+                      onClick={() => remove(index)}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  {render(item, (next) => update(index, next), index)}
+                </>
+              )}
+            </SortableItem>
+          ))}
+        </SortableContext>
+      </DndContext>
       {items.length < max && (
-        <button type="button" className="rounded-lg border border-dashed py-2 text-sm hover:bg-muted" onClick={() => onChange([...items, create()])}>
+        <button type="button" className="rounded-lg border border-dashed py-2 text-sm hover:bg-muted" onClick={add}>
           + {addLabel}
         </button>
       )}
