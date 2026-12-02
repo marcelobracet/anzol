@@ -111,9 +111,10 @@ export function QuizPlayer({
   const vslPage = steps.length === 1 && step.type === "vsl";
   const background = doc.theme.background;
   const backgroundImage = background?.image && cloudName ? imageUrl(cloudName, background.image.publicId, BACKGROUND_WIDTH) : undefined;
+  const stepImage = step.background?.image && cloudName ? imageUrl(cloudName, step.background.image.publicId, BACKGROUND_WIDTH) : undefined;
 
   return (
-    <div style={{ ...backgroundStyle(background, backgroundImage), ...stepBackgroundStyle(step) }} className={`flex w-full flex-col ${embedded ? "min-h-full" : "min-h-dvh"}`}>
+    <div style={{ ...backgroundStyle(background, backgroundImage), ...stepBackgroundStyle(step, stepImage) }} className={`flex w-full flex-col ${embedded ? "min-h-full" : "min-h-dvh"}`}>
       {step.type === "vsl" && step.banner && (
         <PageBanner text={interpolate(step.banner, { steps, answers: state.answers, lead })} style={step.bannerStyle} cloudName={cloudName} />
       )}

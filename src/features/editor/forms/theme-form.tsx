@@ -90,6 +90,7 @@ export function ThemeForm({ theme, settings, onTheme, onSettings, tracking, onTr
         label="Logo"
         value={theme.logo}
         allowAnimated={false}
+        sizing={false}
         cloudName={cloudName}
         onChange={(logo) => onTheme({ ...theme, logo: logo?.kind === "image" ? logo : undefined })}
       />
@@ -100,6 +101,7 @@ export function ThemeForm({ theme, settings, onTheme, onSettings, tracking, onTr
         label="Imagem de fundo (opcional)"
         value={background.image}
         allowAnimated={false}
+        sizing={false}
         cloudName={cloudName}
         onChange={(image) => setBackground({ image: image?.kind === "image" ? image : undefined })}
       />

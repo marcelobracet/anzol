@@ -48,11 +48,28 @@ export function backgroundStyle(bg: PageBackground | undefined, imageUrl?: strin
   };
 }
 
-// Step com fundo próprio (VSL): troca as variáveis de fundo/texto só nesta tela, sem padrão nem imagem do tema.
-export function stepBackgroundStyle(step: Step): StyleWithVars {
-  if (step.type !== "vsl" || !step.pageBackground) return {};
-  const bg = step.pageBackground;
-  return { "--q-bg": bg, "--q-text": readableOn(bg), "--q-surface": `color-mix(in srgb, ${readableOn(bg)} 8%, ${bg})`, backgroundColor: bg, backgroundImage: "none", color: readableOn(bg) };
+const colorVars = (bg: string): StyleWithVars => ({
+  "--q-bg": bg,
+  "--q-text": readableOn(bg),
+  "--q-surface": `color-mix(in srgb, ${readableOn(bg)} 8%, ${bg})`,
+  backgroundColor: bg,
+  color: readableOn(bg),
+});
+
+// Step com fundo próprio: troca as variáveis de fundo/texto só nesta tela, por cima do fundo do tema.
+// VSL usa `pageBackground` (só cor); as demais usam `background` (cor e/ou imagem com véu).
+export function stepBackgroundStyle(step: Step, imageUrl?: string): StyleWithVars {
+  if (step.type === "vsl" && step.pageBackground) return { ...colorVars(step.pageBackground), backgroundImage: "none" };
+  const bg = step.background;
+  if (!bg || (!bg.color && !imageUrl)) return {};
+  const vars = bg.color ? colorVars(bg.color) : {};
+  if (!imageUrl) return { ...vars, backgroundImage: "none" };
+  return {
+    ...vars,
+    backgroundImage: `linear-gradient(${veil(bg.imageOverlay)}, ${veil(bg.imageOverlay)}), url("${imageUrl}")`,
+    backgroundSize: "cover, cover",
+    backgroundPosition: "center",
+  };
 }
 
 export function bannerStyle(style: BannerStyle): { background: string; color: string } {

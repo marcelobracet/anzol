@@ -17,6 +17,7 @@ type Props<M extends AnyMedia> = {
   onChange: (value: M | undefined) => void;
   cloudName?: string;
   allowAnimated?: boolean;
+  sizing?: boolean; // mostra tamanho na tela e recorte (não faz sentido em logo e fundo)
 };
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -33,7 +34,7 @@ async function upload(file: File): Promise<ImageLike> {
   return uploadedToMedia(json);
 }
 
-export function MediaField<M extends AnyMedia>({ label, value, onChange, cloudName, allowAnimated = true }: Props<M>) {
+export function MediaField<M extends AnyMedia>({ label, value, onChange, cloudName, allowAnimated = true, sizing = true }: Props<M>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [over, setOver] = useState(false);
@@ -101,6 +102,44 @@ export function MediaField<M extends AnyMedia>({ label, value, onChange, cloudNa
           <div className="max-w-40">
             <MediaView media={value} cloudName={cloudName} sizes="160px" />
           </div>
+          {sizing && (
+            <div className="grid gap-2">
+              <label className="grid gap-1 text-sm">
+                <span className="flex justify-between">
+                  <span>Tamanho na tela</span>
+                  <span className="tabular-nums text-muted-foreground">{value.displayWidth ?? 100}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={20}
+                  max={100}
+                  step={5}
+                  value={value.displayWidth ?? 100}
+                  onChange={(e) => {
+                    const width = Number(e.target.value);
+                    onChange({ ...value, displayWidth: width >= 100 ? undefined : width } as M);
+                  }}
+                  className="accent-primary"
+                />
+              </label>
+              <div className="flex gap-1.5 text-xs" role="group" aria-label="Formato">
+                {([["original", "Original"], ["circle", "Círculo"]] as const).map(([shape, text]) => {
+                  const active = (value.shape ?? "original") === shape;
+                  return (
+                    <button
+                      key={shape}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChange({ ...value, shape: shape === "original" ? undefined : shape } as M)}
+                      className={`rounded-md border px-2.5 py-1 ${active ? "bg-foreground text-background" : "hover:bg-muted"}`}
+                    >
+                      {text}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <TextField label="Texto alternativo" value={value.alt} maxLength={200} onChange={(alt) => onChange({ ...value, alt } as M)} />
           <button type="button" className="justify-self-start text-xs text-destructive" onClick={() => onChange(undefined)}>
             Remover imagem
