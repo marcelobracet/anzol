@@ -16,9 +16,9 @@ export function Chip({ href, active, children, scroll }: { href: string; active:
   );
 }
 
-export function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?: ReactNode; tone?: "money" }) {
+export function Kpi({ label, value, hint, tone, className = "" }: { label: string; value: string; hint?: ReactNode; tone?: "money"; className?: string }) {
   return (
-    <div className={`grid content-start gap-1 rounded-xl border bg-card p-4 ${tone === "money" ? "border-l-4 border-l-money" : ""}`}>
+    <div className={`grid content-start gap-1 rounded-xl border bg-card p-4 ${tone === "money" ? "border-l-4 border-l-money" : ""} ${className}`}>
       <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</p>
       <p className="font-heading text-3xl font-bold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
