@@ -8,6 +8,7 @@ import { createInMemoryPurchaseStore } from "./in-memory-purchases";
 const purchase = {
   orderId: "HP1", productId: "P1", status: "approved" as const, firstName: "Ana", city: "Lima", country: "PE",
   amount: 10, currency: "PEN", createdAt: "2026-11-04T11:00:00.000Z", quizId: null as string | null,
+  xcod: null as string | null, versionId: null as string | null, utm: {} as Record<string, string>,
 };
 
 describe("createInMemoryPurchaseStore", () => {

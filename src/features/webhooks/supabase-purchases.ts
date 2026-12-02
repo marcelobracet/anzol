@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CheckoutSession } from "@/features/tracking/track-service";
 import type { PurchaseRecord } from "./hotmart";
 
 export function createSupabasePurchaseStore(db: SupabaseClient) {
@@ -21,8 +22,30 @@ export function createSupabasePurchaseStore(db: SupabaseClient) {
         p_amount: p.amount,
         p_currency: p.currency,
         p_created_at: p.createdAt,
+        p_xcod: p.xcod,
+        p_version_id: p.versionId,
+        p_utm: p.utm,
       });
       if (error) throw new Error(`Supabase record_purchase: ${error.message}`);
+    },
+    async findCheckoutSession(xcod: string): Promise<CheckoutSession | null> {
+      const { data, error } = await db.from("checkout_sessions").select("*").eq("xcod", xcod).maybeSingle();
+      if (error) throw new Error(`Supabase checkout_sessions: ${error.message}`);
+      if (!data) return null;
+      return {
+        xcod: data.xcod,
+        quizId: data.quiz_id,
+        versionId: data.version_id,
+        pixelId: data.pixel_id,
+        capiAllowed: data.capi_allowed,
+        fbp: data.fbp,
+        fbc: data.fbc,
+        ip: data.ip,
+        userAgent: data.user_agent,
+        country: data.country,
+        sourceUrl: data.source_url,
+        utm: data.utm ?? {},
+      };
     },
   };
 }

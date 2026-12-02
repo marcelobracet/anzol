@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fullDocumentInput } from "@/features/quiz/document/fixtures";
 import { QuizDocument } from "@/features/quiz/document/schema";
 import type { PublishedQuiz } from "@/features/runtime/published-source";
-import { createTrackService, type TrackDeps } from "./track-service";
+import { createTrackService, type CheckoutSession, type TrackDeps } from "./track-service";
 
 const QUIZ_ID = "6f1c2a3e-1111-4222-8333-944455556666";
 const QUESTION_ID = "q_age";
@@ -32,6 +32,7 @@ const quiz = (locale = "es-MX"): PublishedQuiz => ({
 });
 
 let deps: TrackDeps & { events: unknown[]; leads: unknown[]; capi: ReturnType<typeof vi.fn> };
+let checkouts: CheckoutSession[];
 const body = (over: Record<string, unknown> = {}) => ({
   eventId: crypto.randomUUID(),
   type: "quiz_start",
@@ -49,6 +50,7 @@ beforeEach(() => {
   const events: { eventId: string }[] = [];
   const leads: unknown[] = [];
   const capi = vi.fn().mockResolvedValue(undefined);
+  checkouts = [];
   deps = {
     events,
     leads,
@@ -57,6 +59,7 @@ beforeEach(() => {
     repo: {
       insertEvent: async (e) => (events.some((x) => x.eventId === e.eventId) ? false : (events.push(e), true)),
       insertLead: async (l) => void leads.push(l),
+      saveCheckoutSession: async (c) => void checkouts.push(c),
     },
     sendCapi: capi,
     capiToken: "TOKEN",
@@ -190,5 +193,35 @@ describe("answer (respostas do quiz)", () => {
   it("outros eventos não guardam opções", async () => {
     await createTrackService(deps).track(request(body({ type: "step_view", stepId: QUESTION_ID, optionIds: ["opt_30"] })));
     expect(deps.events[0]).toMatchObject({ type: "step_view", optionIds: null });
+  });
+});
+
+describe("checkout_click guarda a navegação pelo xcod", () => {
+  it("grava IP, user agent, fbp, fbc e UTMs do navegador, com o sessionId como xcod", async () => {
+    await createTrackService(deps).track(request(body({ type: "checkout_click", fbp: "fb.1.1.2", fbc: "fb.1.1.abc" })));
+    expect(checkouts).toEqual([
+      expect.objectContaining({
+        xcod: "sess_12345678",
+        quizId: QUIZ_ID,
+        pixelId: "1234567890",
+        capiAllowed: true,
+        ip: "200.1.2.3",
+        userAgent: "UA",
+        fbp: "fb.1.1.2",
+        fbc: "fb.1.1.abc",
+        utm: { utm_source: "fb" },
+      }),
+    ]);
+  });
+
+  it("sem o consentimento exigido, não guarda dados de navegação", async () => {
+    deps.loadQuiz = vi.fn().mockResolvedValue(quiz("de-DE"));
+    await createTrackService(deps).track(request(body({ type: "checkout_click", consent: "denied", fbp: "fb.1.1.2" }), "DE"));
+    expect(checkouts[0]).toMatchObject({ capiAllowed: false, ip: null, userAgent: null, fbp: null, fbc: null });
+  });
+
+  it("outros eventos não gravam sessão de checkout", async () => {
+    await createTrackService(deps).track(request(body()));
+    expect(checkouts).toEqual([]);
   });
 });

@@ -93,7 +93,9 @@ E-mail + senha, sem e-mail de confirmação. `/entrar` tem "Entrar" e "Criar con
 
 ## Webhook Hotmart
 
-`POST https://<STUDIO_HOST>/api/webhooks/hotmart` com `X-HOTMART-HOTTOK` (= `HOTMART_HOTTOK`). Idempotente por `order_id` (reembolso/chargeback só atualiza o status). Grava só primeiro nome, cidade e país. O quiz é achado pelo `productId` da oferta publicada.
+`POST https://<STUDIO_HOST>/api/webhooks/hotmart` com `X-HOTMART-HOTTOK` (= `HOTMART_HOTTOK`). Idempotente por `order_id` (reembolso/chargeback só atualiza o status). Grava só primeiro nome, cidade e país.
+
+**Atribuição (migration 0008):** o link do checkout leva `xcod` = id da sessão do quiz. No `checkout_click` o Anzol grava em `checkout_sessions` a navegação do lead (IP, user agent, `fbp`, `fbc`, URL, UTMs; só com consentimento quando exigido). No webhook, o `xcod` liga a compra ao quiz, à versão e às UTMs dessa sessão (o `productId` vira plano B) e, se aprovada, o Anzol envia o **Purchase pela CAPI** com `event_id` = transação, valor, moeda e e-mail/telefone do comprador só em hash. Depois de validar com compra de teste, desligue o Purchase nativo da Hotmart no pixel (senão conta em dobro). `purge_checkout_sessions()` apaga sessões com mais de 30 dias.
 
 ## Funil
 

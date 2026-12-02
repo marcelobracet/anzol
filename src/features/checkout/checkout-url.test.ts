@@ -54,3 +54,15 @@ describe("buildCheckoutUrl", () => {
     expect(TRACKING_PARAMS).toEqual(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "src", "sck"]);
   });
 });
+
+describe("xcod", () => {
+  it("anexa o xcod mesmo sem UTMs", () => {
+    const url = buildCheckoutUrl({ ...offer, promo: undefined }, { now: NOW, pageSearch: "", xcod: "abc12345def" });
+    expect(params(url)).toEqual({ checkoutMode: "10", xcod: "abc12345def" });
+  });
+
+  it("ignora xcod com formato inválido", () => {
+    const url = buildCheckoutUrl({ ...offer, promo: undefined }, { now: NOW, pageSearch: "", xcod: "x y" });
+    expect(url).toBe(offer.fullPriceUrl);
+  });
+});

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CheckoutSession } from "@/features/tracking/track-service";
 import { createHotmartHandler, parseHotmartEvent, verifyHottok, type PurchaseRecord } from "./hotmart";
 
 const SECRET = "hottok-super-secreto";
@@ -38,9 +39,7 @@ describe("verifyHottok", () => {
 describe("parseHotmartEvent", () => {
   it("extrai só o mínimo: primeiro nome, cidade, país, valor", () => {
     const parsed = parseHotmartEvent(payload());
-    expect(parsed).toEqual({
-      kind: "purchase",
-      purchase: {
+    expect(parsed.kind === "purchase" && parsed.purchase).toEqual({
         orderId: "HP123456",
         productId: "4242",
         status: "approved",
@@ -48,11 +47,24 @@ describe("parseHotmartEvent", () => {
         city: "Bogotá",
         country: "CO",
         amount: 97.5,
-        currency: "COP",
-        createdAt: new Date(1_793_800_000_000).toISOString(),
-      },
+      currency: "COP",
+      createdAt: new Date(1_793_800_000_000).toISOString(),
+      xcod: null,
     });
-    expect(JSON.stringify(parsed)).not.toMatch(/ana@mail|12345678900|souza/i);
+    // O registro gravado nunca leva e-mail, documento ou sobrenome.
+    expect(JSON.stringify(parsed.kind === "purchase" && parsed.purchase)).not.toMatch(/ana@mail|12345678900|souza/i);
+    expect(JSON.stringify(parsed)).not.toMatch(/12345678900/);
+  });
+
+  it("lê o xcod da origem e o contato do comprador (só para hash)", () => {
+    const parsed = parseHotmartEvent(payload("PURCHASE_APPROVED", { origin: { xcod: "sess_12345678" } }));
+    expect(parsed.kind === "purchase" && parsed.purchase.xcod).toBe("sess_12345678");
+    expect(parsed.kind === "purchase" && parsed.buyer).toEqual({ email: "ana@mail.com", phone: undefined, name: "ana maria souza" });
+  });
+
+  it("xcod com formato inválido vira nulo", () => {
+    const parsed = parseHotmartEvent(payload("PURCHASE_APPROVED", { origin: { xcod: "x y" } }));
+    expect(parsed.kind === "purchase" && parsed.purchase.xcod).toBeNull();
   });
 
   it.each([
@@ -75,10 +87,14 @@ describe("handler", () => {
   let rows: Map<string, PurchaseRecord>;
   let revalidate: ReturnType<typeof vi.fn>;
   let findQuiz: ReturnType<typeof vi.fn>;
+  let sessions: Map<string, CheckoutSession>;
+  let capi: ReturnType<typeof vi.fn>;
   const handler = () =>
     createHotmartHandler({
       secret: SECRET,
       findQuizByProduct: findQuiz,
+      findCheckoutSession: async (xcod) => sessions.get(xcod) ?? null,
+      sendCapi: capi,
       upsertPurchase: async (p) => {
         const current = rows.get(p.orderId);
         rows.set(p.orderId, current ? { ...current, status: p.status } : p);
@@ -90,6 +106,8 @@ describe("handler", () => {
     rows = new Map();
     revalidate = vi.fn();
     findQuiz = vi.fn().mockResolvedValue(QUIZ);
+    sessions = new Map();
+    capi = vi.fn().mockResolvedValue(undefined);
   });
 
   it("token errado: 401 e nada gravado", async () => {
@@ -124,5 +142,78 @@ describe("handler", () => {
     expect(await handler().handle({ hottok: SECRET, body: payload("PURCHASE_DELAYED") })).toEqual({ status: 200 });
     expect(await handler().handle({ hottok: SECRET, body: { nada: 1 } })).toEqual({ status: 400 });
     expect(rows.size).toBe(0);
+  });
+});
+
+describe("handler com atribuição (xcod)", () => {
+  const OTHER_QUIZ = "6f1c2a3e-1111-4222-8333-000000000002";
+  const VERSION = "7a1c2a3e-1111-4222-8333-944455556666";
+  const session: CheckoutSession = {
+    xcod: "sess_12345678",
+    quizId: OTHER_QUIZ,
+    versionId: VERSION,
+    pixelId: "1234567890",
+    capiAllowed: true,
+    fbp: "fb.1.1.2",
+    fbc: "fb.1.1.abc",
+    ip: "200.1.2.3",
+    userAgent: "Mozilla/5.0 lead",
+    country: "CO",
+    sourceUrl: "https://oferta.com/q",
+    utm: { utm_source: "fb", utm_content: "ad9" },
+  };
+  let rows: PurchaseRecord[];
+  let capi: ReturnType<typeof vi.fn>;
+  const handler = (over: Partial<Parameters<typeof createHotmartHandler>[0]> = {}) =>
+    createHotmartHandler({
+      secret: SECRET,
+      findQuizByProduct: vi.fn().mockResolvedValue(QUIZ),
+      upsertPurchase: async (p) => void rows.push(p),
+      revalidate: vi.fn(),
+      findCheckoutSession: async (xcod) => (xcod === session.xcod ? session : null),
+      sendCapi: capi,
+      ...over,
+    });
+  const withXcod = (event = "PURCHASE_APPROVED") => payload(event, { origin: { xcod: session.xcod } });
+
+  beforeEach(() => {
+    rows = [];
+    capi = vi.fn().mockResolvedValue(undefined);
+  });
+
+  it("liga a compra ao quiz, versão e UTMs da sessão, não ao produto", async () => {
+    await handler().handle({ hottok: SECRET, body: withXcod() });
+    expect(rows[0]).toMatchObject({ quizId: OTHER_QUIZ, versionId: VERSION, xcod: session.xcod, utm: session.utm });
+  });
+
+  it("envia Purchase com a navegação do lead, comprador com hash, valor e event_id da transação", async () => {
+    await handler().handle({ hottok: SECRET, body: withXcod() });
+    expect(capi).toHaveBeenCalledOnce();
+    const [pixelId, event] = capi.mock.calls[0];
+    expect(pixelId).toBe("1234567890");
+    expect(event).toMatchObject({
+      event_name: "Purchase",
+      event_id: "HP123456",
+      event_time: 1_793_800_000,
+      event_source_url: "https://oferta.com/q",
+      custom_data: { value: 97.5, currency: "COP" },
+      user_data: { client_ip_address: "200.1.2.3", client_user_agent: "Mozilla/5.0 lead", fbp: "fb.1.1.2", fbc: "fb.1.1.abc" },
+    });
+    expect(event.user_data.em).toHaveLength(1);
+    expect(JSON.stringify(event)).not.toMatch(/ana@mail/);
+  });
+
+  it("não envia Purchase em reembolso, sem consentimento ou sem sessão", async () => {
+    await handler().handle({ hottok: SECRET, body: withXcod("PURCHASE_REFUNDED") });
+    await handler({ findCheckoutSession: async () => ({ ...session, capiAllowed: false }) }).handle({ hottok: SECRET, body: withXcod() });
+    await handler().handle({ hottok: SECRET, body: payload() });
+    expect(capi).not.toHaveBeenCalled();
+  });
+
+  it("falha da Meta não derruba o webhook", async () => {
+    capi.mockRejectedValue(new Error("meta fora"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await handler().handle({ hottok: SECRET, body: withXcod() })).toEqual({ status: 200 });
+    expect(rows).toHaveLength(1);
   });
 });

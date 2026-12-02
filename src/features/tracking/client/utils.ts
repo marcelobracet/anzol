@@ -31,3 +31,20 @@ export function initialConsent({ euLocale, euVisitor, saved }: { euLocale: boole
 }
 
 export const pixelAllowed = (state: ConsentState) => state === "not_required" || state === "granted";
+
+const SESSION_KEY = "anzol:sid";
+
+// Id da sessão do quiz (sessionStorage). Também vai como xcod no link do checkout.
+export function readSessionId(): string | undefined {
+  let store: Storage | null = null;
+  try {
+    store = window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+  const existing = store.getItem(SESSION_KEY);
+  if (existing) return existing;
+  const id = crypto.randomUUID().replace(/-/g, "");
+  store.setItem(SESSION_KEY, id);
+  return id;
+}
