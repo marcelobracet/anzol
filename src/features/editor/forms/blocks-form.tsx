@@ -5,6 +5,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSo
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { ICONS } from "@/features/steps/blocks/blocks-view";
+import { DRAG_NEW, MAX_BLOCKS } from "@/features/steps/blocks/ops";
 import { BLOCK_ICONS, type Block, type BlockIcon, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
 import { BLOCK_TEMPLATES, newBlock, templateBlocks, type BlockTemplate } from "@/features/steps/blocks/templates";
 import { newId } from "@/features/steps/shared/primitives";
@@ -25,7 +26,6 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   media: "Imagem ou GIF",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
-const MAX_BLOCKS = 30;
 
 type QuestionStep = Extract<Step, { type: "question" }>;
 
@@ -164,9 +164,12 @@ function BlockFields({ block, update, questions, cloudName }: { block: Block; up
   }
 }
 
-export function BlocksForm({ step, onChange, issues, cloudName, steps = [] }: StepFormProps<BlocksStep>) {
+export function BlocksForm({ step, onChange, issues, cloudName, steps = [], activeBlockId, onActiveBlock }: StepFormProps<BlocksStep>) {
   const dndId = useId();
-  const [open, setOpen] = useState<string | null>(step.blocks[0]?.id ?? null);
+  const [localOpen, setLocalOpen] = useState<string | null>(step.blocks[0]?.id ?? null);
+  // Com a prévia ligada, o bloco aberto vem de fora (clicar na prévia abre aqui).
+  const open = onActiveBlock ? (activeBlockId ?? null) : localOpen;
+  const setOpen = onActiveBlock ?? setLocalOpen;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -266,10 +269,21 @@ export function BlocksForm({ step, onChange, issues, cloudName, steps = [] }: St
 
       {blocks.length < MAX_BLOCKS && (
         <div className="grid gap-1.5">
-          <p className="text-xs text-muted-foreground">Adicionar {open ? "abaixo do bloco aberto" : "no fim"}</p>
+          <p className="text-xs text-muted-foreground">Clique para adicionar {open ? "abaixo do bloco aberto" : "no fim"}, ou arraste para a prévia</p>
           <div className="flex flex-wrap gap-1.5">
             {BLOCK_TYPES.map((type) => (
-              <button key={type} type="button" onClick={() => add(type)} className="rounded-md border border-dashed px-2.5 py-1.5 text-xs hover:bg-muted">
+              <button
+                key={type}
+                type="button"
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DRAG_NEW, type);
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
+                onClick={() => add(type)}
+                title="Clique para adicionar ou arraste para a prévia"
+                className="cursor-grab rounded-md border border-dashed px-2.5 py-1.5 text-xs hover:bg-muted active:cursor-grabbing"
+              >
                 + {BLOCK_LABELS[type]}
               </button>
             ))}
