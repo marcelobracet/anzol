@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType } from "react";
+import { BlocksView } from "./blocks/blocks-view";
 import { InfoView } from "./info/info-view";
 import { LoadingView } from "./loading/loading-view";
 import { OfferTimerView } from "./offer-timer/offer-timer-view";
@@ -29,6 +30,7 @@ const VIEWS: { [T in StepType]: ComponentType<StepViewProps<Extract<Step, { type
   leadForm: LazyLeadForm,
   vsl: VslView,
   offerTimer: OfferTimerView,
+  blocks: BlocksView,
 };
 
 export function StepView(props: StepViewProps) {

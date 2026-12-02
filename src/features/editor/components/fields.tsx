@@ -145,7 +145,7 @@ export function OptionalColorField({ label, value, fallback, onChange }: { label
   );
 }
 
-function SortableItem({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
+export function SortableItem({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const handle = (
     <button
