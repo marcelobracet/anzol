@@ -50,7 +50,7 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 
 ## Fase 6 — Telas restantes
 
-- [ ] Lista de quizzes, configurações, versões, templates, login. Feito: lista em cartões, abas comuns do quiz e logo no login (PR #36); falta o miolo de configurações, versões e templates.
+- [ ] Lista de quizzes, configurações, versões, templates, login. Feito: lista em cartões, abas comuns do quiz e logo no login (PR #36); miolo de configurações, versões e templates no PR seguinte.
 - [x] Editor do quiz, combinado com o Marcelo: etapa de Blocos com card por resposta, modelos e arrastar na prévia (PRs #34 e #37).
 
 ## Fase 7 — Eventos que faltam

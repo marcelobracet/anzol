@@ -9,34 +9,52 @@ const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZo
 export default async function TemplatesPage() {
   await requireStudioUser();
   const templates = await templateService().list();
+  const own = templates.filter((t) => !t.builtIn);
+  const builtIn = templates.filter((t) => t.builtIn);
+
+  const card = (t: (typeof templates)[number]) => (
+    <li key={t.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+      <span className="flex items-start justify-between gap-3">
+        <span className="font-heading font-bold leading-snug">{t.name}</span>
+        {t.builtIn && <Badge variant="secondary" className="shrink-0">Padrão</Badge>}
+      </span>
+      <span className="mt-auto flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        {t.builtIn ? "Incluído no Anzol" : `${dateFormat.format(new Date(t.createdAt))} · ${t.createdBy}`}
+        {!t.builtIn && (
+          <form action={deleteTemplateAction.bind(null, t.id)}>
+            <Button type="submit" variant="ghost" size="sm">Excluir</Button>
+          </form>
+        )}
+      </span>
+    </li>
+  );
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-6 px-4 py-8">
+    <div className="mx-auto grid max-w-5xl gap-8 px-4 py-8">
       <div>
-        <h1 className="text-2xl font-semibold">Templates</h1>
+        <h1 className="text-2xl font-bold">Templates</h1>
         <p className="text-sm text-muted-foreground">
-          Salve um quiz como template em Configurações do quiz. Para usar, escolha em “Novo quiz → Começar de”.
+          Pontos de partida para quizzes novos. Para usar, escolha em “Novo quiz → Começar de”.
         </p>
       </div>
-      <ul className="grid gap-2">
-        {templates.map((t) => (
-          <li key={t.id} className="flex items-center gap-3 rounded-lg border bg-background px-4 py-3">
-            <div className="grid flex-1">
-              <span className="font-medium">
-                {t.name} {t.builtIn && <Badge variant="secondary" className="ml-1">Padrão</Badge>}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {t.builtIn ? "Incluído no Anzol" : `${dateFormat.format(new Date(t.createdAt))} · ${t.createdBy}`}
-              </span>
-            </div>
-            {!t.builtIn && (
-              <form action={deleteTemplateAction.bind(null, t.id)}>
-                <Button type="submit" variant="ghost" size="sm">Excluir</Button>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
+
+      <section className="grid gap-3">
+        <h2 className="font-heading font-bold">Do time</h2>
+        {own.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+            Nenhum template salvo ainda. Em um quiz, abra Configurações → Salvar como template.
+          </p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{own.map(card)}</ul>
+        )}
+      </section>
+
+      {builtIn.length > 0 && (
+        <section className="grid gap-3">
+          <h2 className="font-heading font-bold">Incluídos no Anzol</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{builtIn.map(card)}</ul>
+        </section>
+      )}
     </div>
   );
 }
