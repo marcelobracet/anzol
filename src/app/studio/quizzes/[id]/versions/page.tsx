@@ -8,7 +8,7 @@ import { domainService } from "@/features/domains/server";
 import { ExperimentPanel } from "@/features/experiments/components/experiment-panel";
 import { experimentService } from "@/features/experiments/server";
 import { quizService } from "@/features/quiz/server";
-import { restoreToDraftAction, rollbackAction } from "@/features/versions/actions";
+import { duplicateVersionAction, restoreToDraftAction, rollbackAction } from "@/features/versions/actions";
 
 export const instant = false;
 
@@ -54,6 +54,9 @@ export default async function VersionsPage({ params }: PageProps<"/studio/quizze
                 <Link href={`/quizzes/${quiz.id}/versions/${v.id}`} className="text-sm underline-offset-2 hover:underline">
                   Pré-visualizar
                 </Link>
+                <form action={duplicateVersionAction.bind(null, quiz.id, v.id)}>
+                  <Button type="submit" variant="outline" size="sm" title="Cria a próxima versão igual a esta, sem mudar a que está no ar">Duplicar</Button>
+                </form>
                 <form action={restoreToDraftAction.bind(null, quiz.id, v.id)}>
                   <Button type="submit" variant="outline" size="sm">Copiar para o rascunho</Button>
                 </form>

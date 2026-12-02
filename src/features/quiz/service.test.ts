@@ -167,6 +167,34 @@ describe("publish", () => {
   });
 });
 
+describe("duplicateVersion", () => {
+  it("cria a próxima versão com o mesmo documento e não muda a publicada", async () => {
+    const quiz = await createOk();
+    const saved = await service.saveDraft(quiz.id, QuizDocument.parse(fullDocumentInput()), quiz.draftRevision);
+    if (!saved.success) throw new Error(saved.error);
+    const first = await service.publish(quiz.id, saved.data.draftRevision, USER, new Date("2026-11-04T12:00:00Z"));
+    if (!first.success) throw new Error(first.error);
+
+    const copy = await service.duplicateVersion(quiz.id, first.data.versionId, "joao@example.com");
+    expect(copy).toMatchObject({ success: true, data: { versionNumber: 2 } });
+    if (!copy.success) return;
+    const [original, duplicate] = await Promise.all([service.findVersion(first.data.versionId), service.findVersion(copy.data.versionId)]);
+    expect(duplicate?.document).toEqual(original?.document);
+    expect(duplicate?.createdBy).toBe("joao@example.com");
+    expect((await service.findById(quiz.id))?.publishedVersionId).toBe(first.data.versionId);
+  });
+
+  it("recusa versão de outro quiz", async () => {
+    const a = await createOk();
+    const b = await createOk({ ...META, slug: "outro-quiz" });
+    const saved = await service.saveDraft(a.id, QuizDocument.parse(fullDocumentInput()), a.draftRevision);
+    if (!saved.success) throw new Error(saved.error);
+    const published = await service.publish(a.id, saved.data.draftRevision, USER, new Date("2026-11-04T12:00:00Z"));
+    if (!published.success) throw new Error(published.error);
+    expect(await service.duplicateVersion(b.id, published.data.versionId, USER)).toMatchObject({ success: false });
+  });
+});
+
 describe("findVersion", () => {
   it("devolve o documento congelado da versão publicada", async () => {
     const quiz = await createOk();
