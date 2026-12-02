@@ -2,9 +2,10 @@ import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { purchasesTag } from "@/features/purchases/load-recent";
 import { createHotmartHandler } from "@/features/webhooks/hotmart";
+import { sendCapiEvent } from "@/features/tracking/capi";
 import { createSupabasePurchaseStore } from "@/features/webhooks/supabase-purchases";
 import { devMemoryEnabled, devMemoryStore } from "@/lib/dev/memory-store";
-import { webhookEnv } from "@/lib/env";
+import { trackingEnv, webhookEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -22,11 +23,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const store = devMemoryEnabled() ? devMemoryStore().purchases : createSupabasePurchaseStore(supabaseAdmin());
+    const token = trackingEnv().META_CAPI_TOKEN;
     const handler = createHotmartHandler({
       secret: webhookEnv().HOTMART_HOTTOK,
       findQuizByProduct: store.findQuizByProduct,
       upsertPurchase: store.upsertPurchase,
       revalidate: (quizId) => revalidateTag(purchasesTag(quizId), { expire: 0 }),
+      findCheckoutSession: store.findCheckoutSession,
+      sendCapi: token ? (pixelId, event) => sendCapiEvent({ pixelId, token, event }) : undefined,
     });
     const { status } = await handler.handle({ hottok: request.headers.get("x-hotmart-hottok"), body });
     return NextResponse.json({ success: status === 200 }, { status });

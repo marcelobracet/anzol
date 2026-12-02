@@ -8,7 +8,7 @@ import type { LeadErrors } from "../lead";
 import { toGa4Event, type Ga4Event, type Ga4Step } from "../ga4-events";
 import { ga4Send, loadGa4, watchPage } from "./ga4";
 import { loadPixel, pixelTrack } from "./pixel";
-import { fbcFromClick, initialConsent, pixelAllowed, readCookie, readUtm, type ConsentState } from "./utils";
+import { fbcFromClick, initialConsent, pixelAllowed, readCookie, readSessionId, readUtm, type ConsentState } from "./utils";
 
 export type TrackExtra = { videoSecond?: number; optionIds?: readonly string[]; lead?: { name?: string; email?: string; phone?: string; consented: boolean } };
 export type TrackOutcome = { ok: true } | { ok: false; fieldErrors?: LeadErrors };
@@ -26,7 +26,6 @@ type Options = {
 const CONSENT_KEY = "anzol:consent";
 // Espera a checagem de geo antes do primeiro evento (fbc/fbp e Pixel dependem dela), sem travar o quiz.
 const READY_TIMEOUT_MS = 2000;
-const SESSION_KEY = "anzol:sid";
 const UTM_KEY = "anzol:utm";
 
 function storage(kind: "local" | "session") {
@@ -35,15 +34,6 @@ function storage(kind: "local" | "session") {
   } catch {
     return null;
   }
-}
-
-function sessionId(): string {
-  const store = storage("session");
-  const existing = store?.getItem(SESSION_KEY);
-  if (existing) return existing;
-  const id = crypto.randomUUID().replace(/-/g, "");
-  store?.setItem(SESSION_KEY, id);
-  return id;
 }
 
 // UTMs do primeiro acesso da sessão (a URL pode perder os parâmetros depois).
@@ -127,7 +117,7 @@ export function useTracker({ enabled, locale, slug, pixelId, ga4Id, describeStep
       const body = {
         eventId,
         type,
-        sessionId: sessionId(),
+        sessionId: readSessionId() ?? crypto.randomUUID().replace(/-/g, ""),
         slug,
         stepId,
         videoSecond: extra?.videoSecond,

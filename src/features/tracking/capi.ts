@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type MetaEventName = "PageView" | "ViewContent" | "Lead" | "InitiateCheckout";
+export type MetaEventName = "PageView" | "ViewContent" | "Lead" | "InitiateCheckout" | "Purchase";
 const GRAPH_URL = "https://graph.facebook.com/v21.0";
 
 export const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -16,6 +16,8 @@ type CapiInput = {
   fbc?: string;
   country?: string;
   lead?: { email?: string; phone?: string; name?: string };
+  // Só no Purchase: valor e moeda da compra.
+  value?: { amount: number; currency: string };
 };
 
 // Normalização e hash conforme a Meta: minúsculas, sem espaços; telefone só com dígitos.
@@ -46,6 +48,7 @@ export function buildCapiEvent(input: CapiInput) {
     action_source: "website" as const,
     event_source_url: input.sourceUrl,
     user_data: { ...browser, ...hashedUserData(input) },
+    ...(input.value ? { custom_data: { value: input.value.amount, currency: input.value.currency.toUpperCase() } } : {}),
   };
 }
 

@@ -30,11 +30,12 @@ const globalStore = globalThis as typeof globalThis & { __anzolDevStore?: Store 
 export function devMemoryStore(): Store {
   if (!globalStore.__anzolDevStore) {
     const quizzes = createInMemoryQuizRepository();
+    const tracking = createInMemoryTrackingRepository();
     globalStore.__anzolDevStore = {
       quizzes,
       domains: createInMemoryDomainRepository(),
-      tracking: createInMemoryTrackingRepository(),
-      purchases: createInMemoryPurchaseStore(quizzes),
+      tracking,
+      purchases: createInMemoryPurchaseStore(quizzes, tracking.checkoutSessions),
       templates: createInMemoryTemplateRepository(),
       auth: createInMemoryAuthStore(),
     };

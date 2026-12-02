@@ -27,12 +27,30 @@ export type StoredLead = {
   consentAt: string | null;
 };
 
+// Navegação de quem clicou no checkout, guardada pelo xcod (= sessionId) para casar a compra do webhook.
+export type CheckoutSession = {
+  xcod: string;
+  quizId: string;
+  versionId: string;
+  pixelId: string | null;
+  capiAllowed: boolean;
+  fbp: string | null;
+  fbc: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  country: string | null;
+  sourceUrl: string;
+  utm: TrackRequest["utm"];
+};
+
 export type TrackDeps = {
   loadQuiz: (host: string, slug: string | null) => Promise<PublishedQuiz | null>;
   repo: {
     /** false quando o event_id já existe (retry): nada mais é feito. */
     insertEvent: (event: StoredEvent) => Promise<boolean>;
     insertLead: (lead: StoredLead) => Promise<void>;
+    /** Insere ou atualiza (último clique vale) a navegação da sessão. */
+    saveCheckoutSession: (session: CheckoutSession) => Promise<void>;
   };
   sendCapi: (pixelId: string, event: CapiEvent) => Promise<void>;
   capiToken?: string;
@@ -55,12 +73,15 @@ function validateLead(request: TrackRequest, step: LeadFormStep, locale: string)
   return lead.success ? lead.data : { success: false, status: 422, error: "Dados inválidos", fieldErrors: lead.errors };
 }
 
+function metaAllowed(request: TrackRequest, quiz: PublishedQuiz, input: TrackInput): boolean {
+  return !consentRequired({ locale: quiz.locale, country: input.country }) || request.consent === "granted";
+}
+
 export function createTrackService(deps: TrackDeps) {
   async function forwardToMeta(request: TrackRequest, quiz: PublishedQuiz, input: TrackInput, lead?: NormalizedLead): Promise<CapiOutcome> {
     const eventName = META_EVENT[request.type];
     const pixelId = quiz.document.tracking.metaPixelId;
-    const needsConsent = consentRequired({ locale: quiz.locale, country: input.country });
-    if (!eventName || !pixelId || !deps.capiToken || (needsConsent && request.consent !== "granted")) return "skipped";
+    if (!eventName || !pixelId || !deps.capiToken || !metaAllowed(request, quiz, input)) return "skipped";
     const event = buildCapiEvent({
       eventName,
       eventId: request.eventId,
@@ -134,6 +155,24 @@ export function createTrackService(deps: TrackDeps) {
           phoneE164: lead.phone ?? null,
           utm: request.utm,
           consentAt: request.lead?.consented ? deps.now().toISOString() : null,
+        });
+      }
+      if (request.type === "checkout_click") {
+        // Sem consentimento, nada de navegação: fbp/fbc, IP e user agent ficam de fora.
+        const allowed = metaAllowed(request, quiz, input);
+        await deps.repo.saveCheckoutSession({
+          xcod: request.sessionId,
+          quizId: quiz.quizId,
+          versionId: quiz.versionId,
+          pixelId: quiz.document.tracking.metaPixelId ?? null,
+          capiAllowed: allowed,
+          fbp: allowed ? (request.fbp ?? null) : null,
+          fbc: allowed ? (request.fbc ?? null) : null,
+          ip: allowed ? (input.ip ?? null) : null,
+          userAgent: allowed ? (input.userAgent ?? null) : null,
+          country: input.country,
+          sourceUrl: request.pageUrl,
+          utm: request.utm,
         });
       }
       return { success: true, data: { stored: true, capi: await forwardToMeta(request, quiz, input, lead) } };

@@ -1,8 +1,9 @@
 import type { QuizRepository } from "@/features/quiz/repository";
+import type { CheckoutSession } from "@/features/tracking/track-service";
 import type { PurchaseRecord } from "./hotmart";
 
 // Mesmas regras de quiz_for_product() e record_purchase(), para dev sem banco e testes.
-export function createInMemoryPurchaseStore(quizzes: QuizRepository) {
+export function createInMemoryPurchaseStore(quizzes: QuizRepository, checkoutSessions: Map<string, CheckoutSession> = new Map()) {
   const rows: PurchaseRecord[] = [];
   return {
     rows,
@@ -18,7 +19,20 @@ export function createInMemoryPurchaseStore(quizzes: QuizRepository) {
     async upsertPurchase(purchase: PurchaseRecord): Promise<void> {
       const index = rows.findIndex((r) => r.orderId === purchase.orderId);
       if (index === -1) rows.push(purchase);
-      else rows[index] = { ...rows[index], status: purchase.status, quizId: rows[index].quizId ?? purchase.quizId };
+      else {
+        const row = rows[index];
+        rows[index] = {
+          ...row,
+          status: purchase.status,
+          quizId: row.quizId ?? purchase.quizId,
+          xcod: row.xcod ?? purchase.xcod,
+          versionId: row.versionId ?? purchase.versionId,
+          utm: Object.keys(row.utm).length ? row.utm : purchase.utm,
+        };
+      }
+    },
+    async findCheckoutSession(xcod: string): Promise<CheckoutSession | null> {
+      return checkoutSessions.get(xcod) ?? null;
     },
   };
 }

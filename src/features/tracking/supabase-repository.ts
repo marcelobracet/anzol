@@ -35,5 +35,26 @@ export function createSupabaseTrackingRepository(db: SupabaseClient): TrackingRe
       });
       if (error) throw new Error(`Supabase leads: ${error.message}`);
     },
+    async saveCheckoutSession(session) {
+      const { error } = await db.from("checkout_sessions").upsert(
+        {
+          xcod: session.xcod,
+          quiz_id: session.quizId,
+          version_id: session.versionId,
+          pixel_id: session.pixelId,
+          capi_allowed: session.capiAllowed,
+          fbp: session.fbp,
+          fbc: session.fbc,
+          ip: session.ip,
+          user_agent: session.userAgent,
+          country: session.country,
+          source_url: session.sourceUrl,
+          utm: session.utm,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "xcod" },
+      );
+      if (error) throw new Error(`Supabase checkout_sessions: ${error.message}`);
+    },
   };
 }

@@ -1,5 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { XCOD } from "@/features/checkout/checkout-url";
+import { buildCapiEvent, type CapiEvent } from "@/features/tracking/capi";
+import type { CheckoutSession } from "@/features/tracking/track-service";
 
 export type PurchaseStatus = "approved" | "refunded" | "chargeback" | "canceled";
 export type ParsedPurchase = {
@@ -12,8 +15,16 @@ export type ParsedPurchase = {
   amount: number | null;
   currency: string | null;
   createdAt: string;
+  // Indexador vindo do link do checkout (= sessionId do quiz). Nulo em compra por link direto.
+  xcod: string | null;
 };
-export type PurchaseRecord = ParsedPurchase & { quizId: string | null };
+// Dados do comprador: só para o hash do Purchase na CAPI. Nunca gravados.
+export type BuyerContact = { email?: string; phone?: string; name?: string };
+export type PurchaseRecord = ParsedPurchase & {
+  quizId: string | null;
+  versionId: string | null;
+  utm: Record<string, string>;
+};
 
 const STATUS_BY_EVENT: Record<string, PurchaseStatus> = {
   PURCHASE_APPROVED: "approved",
@@ -30,7 +41,7 @@ export function verifyHottok(received: string | null, expected: string): boolean
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-// Webhook v2 da Hotmart. Só os campos usados; e-mail, documento e sobrenome nunca são lidos.
+// Webhook v2 da Hotmart. Só os campos usados; e-mail e telefone só viram hash para a CAPI, documento nunca é lido.
 const Payload = z.object({
   event: z.string(),
   data: z.object({
@@ -38,6 +49,9 @@ const Payload = z.object({
     buyer: z
       .object({
         name: z.string().optional(),
+        email: z.string().max(254).optional(),
+        phone: z.string().max(40).optional(),
+        checkout_phone: z.string().max(40).optional(),
         address: z.object({ city: z.string().optional(), country_iso: z.string().length(2).optional() }).optional(),
       })
       .optional(),
@@ -46,6 +60,7 @@ const Payload = z.object({
       approved_date: z.number().optional(),
       order_date: z.number().optional(),
       price: z.object({ value: z.number().optional(), currency_value: z.string().max(3).optional() }).optional(),
+      origin: z.object({ xcod: z.string().optional() }).optional(),
     }),
   }),
 });
@@ -57,13 +72,14 @@ const firstName = (name?: string) => {
 
 export function parseHotmartEvent(
   raw: unknown,
-): { kind: "purchase"; purchase: ParsedPurchase } | { kind: "ignored" } | { kind: "invalid" } {
+): { kind: "purchase"; purchase: ParsedPurchase; buyer: BuyerContact } | { kind: "ignored" } | { kind: "invalid" } {
   const eventName = (raw as { event?: unknown } | null)?.event;
   if (typeof eventName === "string" && !(eventName in STATUS_BY_EVENT)) return { kind: "ignored" };
   const parsed = Payload.safeParse(raw);
   if (!parsed.success) return { kind: "invalid" };
   const { data } = parsed.data;
   const when = data.purchase.approved_date ?? data.purchase.order_date ?? Date.now();
+  const xcod = data.purchase.origin?.xcod?.trim();
   return {
     kind: "purchase",
     purchase: {
@@ -76,8 +92,32 @@ export function parseHotmartEvent(
       amount: data.purchase.price?.value ?? null,
       currency: data.purchase.price?.currency_value ?? null,
       createdAt: new Date(when).toISOString(),
+      xcod: xcod && XCOD.test(xcod) ? xcod : null,
+    },
+    buyer: {
+      email: data.buyer?.email?.trim() || undefined,
+      phone: (data.buyer?.checkout_phone ?? data.buyer?.phone)?.trim() || undefined,
+      name: data.buyer?.name?.trim() || undefined,
     },
   };
+}
+
+// Purchase para a CAPI: navegação da sessão gravada no clique do checkout + comprador com hash.
+// event_id = transação (reenvio do webhook não duplica); event_time = aprovação.
+export function buildPurchaseEvent(purchase: ParsedPurchase, session: CheckoutSession, buyer: BuyerContact): CapiEvent {
+  return buildCapiEvent({
+    eventName: "Purchase",
+    eventId: purchase.orderId,
+    eventTime: Math.floor(new Date(purchase.createdAt).getTime() / 1000),
+    sourceUrl: session.sourceUrl,
+    ip: session.ip ?? undefined,
+    userAgent: session.userAgent ?? undefined,
+    fbp: session.fbp ?? undefined,
+    fbc: session.fbc ?? undefined,
+    country: purchase.country ?? session.country ?? undefined,
+    lead: buyer,
+    value: purchase.amount !== null && purchase.currency ? { amount: purchase.amount, currency: purchase.currency } : undefined,
+  });
 }
 
 type Deps = {
@@ -86,6 +126,10 @@ type Deps = {
   /** Insere ou, se o order_id já existe, atualiza só o status. */
   upsertPurchase: (purchase: PurchaseRecord) => Promise<void>;
   revalidate: (quizId: string) => void;
+  /** Navegação gravada no clique do checkout. */
+  findCheckoutSession: (xcod: string) => Promise<CheckoutSession | null>;
+  /** Ausente quando não há token da CAPI: a compra é gravada mesmo assim. */
+  sendCapi?: (pixelId: string, event: CapiEvent) => Promise<void>;
 };
 
 export function createHotmartHandler(deps: Deps) {
@@ -95,9 +139,21 @@ export function createHotmartHandler(deps: Deps) {
       const parsed = parseHotmartEvent(body);
       if (parsed.kind === "invalid") return { status: 400 };
       if (parsed.kind === "ignored") return { status: 200 };
-      const quizId = await deps.findQuizByProduct(parsed.purchase.productId);
-      await deps.upsertPurchase({ ...parsed.purchase, quizId });
+      const { purchase, buyer } = parsed;
+      const session = purchase.xcod ? await deps.findCheckoutSession(purchase.xcod) : null;
+      // A sessão diz exatamente qual quiz vendeu; o produto é o plano B (vários quizzes podem vender o mesmo produto).
+      const quizId = session?.quizId ?? (await deps.findQuizByProduct(purchase.productId));
+      await deps.upsertPurchase({ ...purchase, quizId, versionId: session?.versionId ?? null, utm: session?.utm ?? {} });
       if (quizId) deps.revalidate(quizId);
+
+      if (purchase.status === "approved" && session?.capiAllowed && session.pixelId && deps.sendCapi) {
+        try {
+          await deps.sendCapi(session.pixelId, buildPurchaseEvent(purchase, session, buyer));
+        } catch (error) {
+          // Não devolve erro: a compra já foi gravada e o reenvio da Hotmart não deve depender da Meta.
+          console.error("[capi] falha ao enviar Purchase", { orderId: purchase.orderId, error: String(error) });
+        }
+      }
       return { status: 200 };
     },
   };
