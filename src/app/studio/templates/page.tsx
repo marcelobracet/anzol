@@ -4,6 +4,9 @@ import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { deleteTemplateAction } from "@/features/templates/actions";
 import { templateService } from "@/features/templates/server";
 
+// Lista privada e sempre fresca.
+export const instant = false;
+
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
 
 export default async function TemplatesPage() {
