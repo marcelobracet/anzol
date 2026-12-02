@@ -44,16 +44,16 @@ export function ExperimentPanel({ quizId, versions, running, hosts }: { quizId: 
     <form action={startExperimentAction.bind(null, quizId)} className="grid gap-4 rounded-xl border bg-card p-5">
       <h2 className="font-heading font-bold">Teste A/B</h2>
       <p className="text-sm text-muted-foreground">Cada visitante cai sempre na mesma variante. Use ?ab=A, ?ab=B para ver cada uma.</p>
-      <input name="name" required maxLength={120} placeholder="Nome do teste" className={field} />
+      <input name="name" required maxLength={120} placeholder="Nome do teste" aria-label="Nome do teste" className={field} />
       {["A", "B", "C"].map((key) => (
         <div key={key} className="flex flex-wrap items-center gap-2">
           <span className="w-4 font-medium">{key}</span>
-          <select name={`version${key}`} required={key !== "C"} defaultValue="" className={field}>
+          <select name={`version${key}`} required={key !== "C"} defaultValue="" aria-label={`Versão da variante ${key}`} className={field}>
             <option value="">{key === "C" ? "(sem variante C)" : "Versão…"}</option>
             {versions.map((v) => <option key={v.id} value={v.id}>Versão {v.versionNumber}</option>)}
           </select>
-          <input name={`label${key}`} maxLength={60} placeholder="Rótulo" className={field} />
-          <input name={`weight${key}`} type="number" min={1} max={100} defaultValue={50} className={`${field} w-20`} aria-label={`Peso ${key}`} />
+          <input name={`label${key}`} maxLength={60} placeholder="Rótulo" aria-label={`Rótulo da variante ${key}`} className={field} />
+          <input name={`weight${key}`} type="number" min={1} max={100} defaultValue={50} className={`${field} w-20`} aria-label={`Peso da variante ${key}`} />
         </div>
       ))}
       <Button type="submit" size="sm" className="justify-self-start">Iniciar teste</Button>
