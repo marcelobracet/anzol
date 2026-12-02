@@ -34,6 +34,8 @@ export interface QuizRepository {
   findVersion(versionId: string): Promise<QuizVersion | null>;
   /** Mais nova primeiro. */
   listVersions(quizId: string): Promise<QuizVersionSummary[]>;
+  /** Cria a próxima versão com o documento de `versionId`, sem mudar a publicada. null se a versão não for do quiz. */
+  duplicateVersion(quizId: string, versionId: string, createdBy: string): Promise<PublishedVersion | null>;
   /** Aponta a publicação para uma versão existente (rollback). */
   setPublishedVersion(quizId: string, versionId: string): Promise<void>;
 }

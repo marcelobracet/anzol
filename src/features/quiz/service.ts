@@ -103,6 +103,12 @@ export function createQuizService(repo: QuizRepository) {
       return { success: true, data: { versionNumber: version.versionNumber } };
     },
 
+    // Nova versão igual a uma existente; a publicada continua a mesma (útil para teste A/A ou variante base).
+    async duplicateVersion(quizId: string, versionId: string, user: string): Promise<Result<PublishedVersion>> {
+      const created = await repo.duplicateVersion(quizId, versionId, user);
+      return created ? { success: true, data: created } : { success: false, error: "Versão não encontrada" };
+    },
+
     // Traz uma versão antiga para o rascunho, para editar a partir dela.
     async restoreToDraft(quizId: string, versionId: string, expectedRevision: number): Promise<Result<QuizRecord>> {
       const version = await repo.findVersion(versionId);

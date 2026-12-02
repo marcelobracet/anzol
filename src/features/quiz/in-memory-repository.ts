@@ -66,6 +66,15 @@ export function createInMemoryQuizRepository(): QuizRepository {
       rows = rows.map((r) => (r.id === id ? { ...r, status: "published" as const, publishedVersionId: version.id } : r));
       return { versionId: version.id, versionNumber };
     },
+    async duplicateVersion(quizId, versionId, createdBy) {
+      const quiz = rows.find((r) => r.id === quizId);
+      const source = versions.find((v) => v.id === versionId && v.quizId === quizId);
+      if (!quiz || quiz.status === "archived" || !source) return null;
+      const versionNumber = Math.max(0, ...versions.filter((v) => v.quizId === quizId).map((v) => v.versionNumber)) + 1;
+      const version = { id: randomUUID(), quizId, versionNumber, document: structuredClone(source.document), createdAt: now(), createdBy };
+      versions = [...versions, version];
+      return { versionId: version.id, versionNumber };
+    },
     async listVersions(quizId) {
       return versions
         .filter((v) => v.quizId === quizId)

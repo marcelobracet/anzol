@@ -14,6 +14,13 @@ export async function rollbackAction(quizId: string, versionId: string): Promise
   revalidatePath(`/studio/quizzes/${quizId}/versions`);
 }
 
+export async function duplicateVersionAction(quizId: string, versionId: string): Promise<void> {
+  const { email } = await requireStudioUser();
+  const result = await quizService().duplicateVersion(quizId, versionId, email);
+  if (!result.success) throw new Error(result.error);
+  revalidatePath(`/studio/quizzes/${quizId}/versions`);
+}
+
 export async function restoreToDraftAction(quizId: string, versionId: string): Promise<void> {
   await requireStudioUser();
   const quiz = await quizService().findById(quizId);

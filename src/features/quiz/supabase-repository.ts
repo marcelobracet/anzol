@@ -109,6 +109,15 @@ export function createSupabaseQuizRepository(db: SupabaseClient): QuizRepository
       return { versionId: data.version_id, versionNumber: data.version_number };
     },
 
+    async duplicateVersion(quizId, versionId, createdBy) {
+      const { data, error } = await db
+        .rpc("duplicate_quiz_version", { p_quiz_id: quizId, p_version_id: versionId, p_created_by: createdBy })
+        .single<{ version_id: string; version_number: number }>();
+      if (error && /quiz_not_found|version_not_found/.test(error.message)) return null;
+      if (error) fail(error);
+      return { versionId: data.version_id, versionNumber: data.version_number };
+    },
+
     async findVersion(versionId) {
       const { data, error } = await db
         .from("quiz_versions")
