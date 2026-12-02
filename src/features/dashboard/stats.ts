@@ -2,6 +2,7 @@ import "server-only";
 import { devMemoryEnabled, devMemoryStore } from "@/lib/dev/memory-store";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { CUTS, type BreakdownCount, type Cut } from "./breakdown";
+import type { VariantPurchase } from "./experiment-results";
 import type { EventCount } from "./funnel";
 import type { RetentionRow } from "./retention";
 
@@ -209,4 +210,31 @@ export async function loadBreakdown(
     })),
     purchases: byValue,
   };
+}
+
+/** Compras aprovadas de uma versão no período, com o produto (para separar venda principal de upsell). */
+export async function loadVersionPurchases(
+  quizId: string,
+  versionId: string,
+  range: { from: string; to: string },
+): Promise<VariantPurchase[]> {
+  if (devMemoryEnabled()) {
+    return devMemoryStore()
+      .purchases.rows.filter((p) => p.quizId === quizId && p.versionId === versionId && p.status === "approved")
+      .map((p) => ({ productId: p.productId, amount: p.amount ?? null, currency: p.currency ?? null }));
+  }
+  const { data, error } = await supabaseAdmin()
+    .from("purchases")
+    .select("product_id, amount, currency")
+    .eq("quiz_id", quizId)
+    .eq("version_id", versionId)
+    .eq("status", "approved")
+    .gte("created_at", range.from)
+    .lt("created_at", range.to);
+  if (error) throw new Error(`Supabase purchases: ${error.message}`);
+  return (data ?? []).map((p: { product_id: string | null; amount: number | string | null; currency: string | null }) => ({
+    productId: p.product_id,
+    amount: p.amount == null ? null : Number(p.amount),
+    currency: p.currency,
+  }));
 }

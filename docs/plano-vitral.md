@@ -45,7 +45,7 @@ Pré-requisito da etapa 7 do playbook e de qualquer A/B.
 
 ## Fase 5 — Telas de dados no visual novo
 
-- [ ] Painel de experimentos: variantes lado a lado, do quiz à compra e ao upsell, com indicação de significância.
+- [x] Painel de experimentos: variantes lado a lado, do quiz à compra e ao upsell, com indicação de significância (tela de Versões e A/B; upsell = produto fora das ofertas da versão, atribuído pelo xcod).
 - [ ] Funil e respostas refeitos, com corte por variante, campanha, anúncio e dispositivo. Skills: `dataviz`, `impecable`.
 
 ## Fase 6 — Telas restantes
