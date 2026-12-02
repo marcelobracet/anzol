@@ -48,6 +48,7 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
   const [doc, setDoc] = useState(quiz.draftDocument);
   const [selectedId, setSelectedId] = useState<string | null>(doc.steps[0]?.id ?? null);
   const [panel, setPanel] = useState<"step" | "theme" | "offers">("step");
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   // Abaixo de lg só um painel aparece por vez; no desktop os três ficam lado a lado.
   const [pane, setPane] = useState<MobilePane>("steps");
@@ -138,7 +139,22 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
         </aside>
 
         <section className={`${showPane("preview")} min-h-0 min-w-0 justify-center overflow-y-auto bg-muted/50 p-3 sm:p-6`}>
-          <Preview document={doc} selectedId={selectedId} cloudName={cloudName} bunnyHost={bunnyHost} locale={quiz.locale} resetKey={resetKey} />
+          <Preview
+            document={doc}
+            selectedId={selectedId}
+            cloudName={cloudName}
+            bunnyHost={bunnyHost}
+            locale={quiz.locale}
+            resetKey={resetKey}
+            blocks={{
+              activeBlockId,
+              onActiveBlock: (id) => {
+                setActiveBlockId(id);
+                setPanel("step");
+              },
+              onChange: (step) => update(replaceStep(doc, step)),
+            }}
+          />
         </section>
 
         <aside className={`${showPane("edit")} min-h-0 min-w-0 flex-col overflow-y-auto bg-background p-4 lg:border-l`}>
@@ -163,7 +179,7 @@ export function QuizEditor({ quiz, liveUrl, cloudName, bunnyHost }: Props) {
               onTracking={(tracking) => update({ ...doc, tracking })}
             />
           ) : selected ? (
-            <StepForm step={selected} issues={issues[selected.id]} cloudName={cloudName} offers={doc.offers} quizId={quiz.id} steps={doc.steps} onChange={(step: Step) => update(replaceStep(doc, step))} />
+            <StepForm step={selected} issues={issues[selected.id]} cloudName={cloudName} offers={doc.offers} quizId={quiz.id} steps={doc.steps} activeBlockId={activeBlockId} onActiveBlock={setActiveBlockId} onChange={(step: Step) => update(replaceStep(doc, step))} />
           ) : (
             <p className="text-sm text-muted-foreground">Selecione um step.</p>
           )}
