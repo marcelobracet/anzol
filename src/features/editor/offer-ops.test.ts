@@ -3,7 +3,7 @@ import { QuizDocument } from "@/features/quiz/document/schema";
 import { demoDocument } from "@/features/runtime/demo-document";
 import { Step } from "@/features/steps/schema";
 import { addStep, defaultStep } from "./document-ops";
-import { addOffer, offerInUse, removeOffer, updateOffer } from "./offer-ops";
+import { addOffer, offerInUse, offerUsage, removeOffer, updateOffer } from "./offer-ops";
 
 const base = demoDocument();
 const withOffer = () => addOffer(base);
@@ -29,6 +29,14 @@ describe("updateOffer / removeOffer", () => {
     expect(offerInUse(added!.doc, id)).toBe(true);
     expect(removeOffer(added!.doc, id).offers).toHaveLength(1);
     expect(removeOffer(doc, id).offers).toHaveLength(0);
+  });
+
+  it("conta quantas etapas usam a oferta", () => {
+    const { doc, id } = withOffer();
+    expect(offerUsage(doc, id)).toBe(0);
+    const one = addStep(doc, "vsl")!.doc;
+    const two = addStep(one, "offerTimer")!.doc;
+    expect(offerUsage(two, id)).toBe(2);
   });
 });
 

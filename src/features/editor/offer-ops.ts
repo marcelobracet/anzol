@@ -11,10 +11,15 @@ export function updateOffer(doc: QuizDocument, offer: Offer): QuizDocument {
   return { ...doc, offers: doc.offers.map((o) => (o.id === offer.id ? offer : o)) };
 }
 
-export function offerInUse(doc: QuizDocument, offerId: string): boolean {
-  return doc.steps.some(
+// Quantas etapas (VSL e Oferta com prazo) apontam para a oferta.
+export function offerUsage(doc: QuizDocument, offerId: string): number {
+  return doc.steps.filter(
     (s) => (s.type === "vsl" && s.cta.offerId === offerId) || (s.type === "offerTimer" && s.offerId === offerId),
-  );
+  ).length;
+}
+
+export function offerInUse(doc: QuizDocument, offerId: string): boolean {
+  return offerUsage(doc, offerId) > 0;
 }
 
 export function removeOffer(doc: QuizDocument, offerId: string): QuizDocument {
