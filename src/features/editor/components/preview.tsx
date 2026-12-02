@@ -56,7 +56,7 @@ export function Preview({ document: doc, selectedId, cloudName, bunnyHost, local
       <div
         data-preview-scroll
         style={themeStyle(doc.theme)}
-        className={`${fontClassName(doc.theme.font)} relative h-[min(740px,calc(100dvh-12rem))] w-full max-w-[375px] overflow-y-auto rounded-[2rem] border-[8px] border-zinc-900 sm:rounded-[2.5rem] sm:border-[10px] lg:h-[min(740px,calc(100dvh-8rem))] dark:border-zinc-700 bg-[var(--q-bg)] text-[var(--q-text)] shadow-xl`}
+        className={`${fontClassName(doc.theme.font)} relative h-[clamp(640px,calc(100dvh-12rem),740px)] w-full shrink-0 max-w-[375px] overflow-y-auto rounded-[2rem] border-[8px] border-zinc-900 sm:rounded-[2.5rem] sm:border-[10px] lg:h-[clamp(640px,calc(100dvh-14rem),740px)] dark:border-zinc-700 bg-[var(--q-bg)] text-[var(--q-text)] shadow-xl`}
       >
         {building && selected?.type === "blocks" ? (
           <BlocksCanvas step={selected} steps={doc.steps} cloudName={cloudName} {...blocks} />
