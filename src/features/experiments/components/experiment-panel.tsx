@@ -4,7 +4,7 @@ import { startExperimentAction, stopExperimentAction } from "../actions";
 import type { Experiment } from "../schema";
 
 type Version = { id: string; versionNumber: number };
-const field = "rounded-md border bg-background px-2 py-1 text-sm";
+const field = "h-9 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 // Teste A/B por versão: cada variante é uma versão publicada. Ver docs/ab-por-versao.md.
 export function ExperimentPanel({ quizId, versions, running, hosts }: { quizId: string; versions: Version[]; running: Experiment | null; hosts: string[] }) {
@@ -12,9 +12,9 @@ export function ExperimentPanel({ quizId, versions, running, hosts }: { quizId: 
 
   if (running) {
     return (
-      <section className="grid gap-3 rounded-lg border bg-background p-4">
+      <section className="grid gap-4 rounded-xl border bg-card p-5">
         <div className="flex items-center gap-2">
-          <h2 className="font-semibold">Teste A/B · {running.name}</h2>
+          <h2 className="font-heading font-bold">Teste A/B · {running.name}</h2>
           <Badge>Rodando</Badge>
         </div>
         <ul className="grid gap-2 text-sm">
@@ -41,8 +41,8 @@ export function ExperimentPanel({ quizId, versions, running, hosts }: { quizId: 
 
   if (versions.length < 2) return null;
   return (
-    <form action={startExperimentAction.bind(null, quizId)} className="grid gap-3 rounded-lg border bg-background p-4">
-      <h2 className="font-semibold">Teste A/B</h2>
+    <form action={startExperimentAction.bind(null, quizId)} className="grid gap-4 rounded-xl border bg-card p-5">
+      <h2 className="font-heading font-bold">Teste A/B</h2>
       <p className="text-sm text-muted-foreground">Cada visitante cai sempre na mesma variante. Use ?ab=A, ?ab=B para ver cada uma.</p>
       <input name="name" required maxLength={120} placeholder="Nome do teste" className={field} />
       {["A", "B", "C"].map((key) => (
