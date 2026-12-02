@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { signVoiceNoteUploadAction } from "../actions";
 import { Field } from "./fields";
 
@@ -26,9 +26,13 @@ export function R2ImageField({ label, hint, value, quizId, round = false, onChan
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const disabled = busy || !quizId;
 
   async function onFile(file: File | undefined) {
     if (!file || !quizId) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("Use JPG, PNG ou WebP");
     if (file.size > MAX_IMAGE_BYTES) return setError("Imagem acima de 5 MB");
     setBusy(true);
     setError(undefined);
@@ -48,14 +52,39 @@ export function R2ImageField({ label, hint, value, quizId, round = false, onChan
           // eslint-disable-next-line @next/next/no-img-element -- prévia pequena no Studio
           <img src={value} alt="" className={`size-12 object-cover ${round ? "rounded-full" : "rounded-md"}`} />
         )}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-disabled={disabled}
+          onClick={() => !disabled && input.current?.click()}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !disabled && (e.preventDefault(), input.current?.click())}
+          onDragOver={(e: DragEvent) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e: DragEvent) => {
+            e.preventDefault();
+            setOver(false);
+            if (!disabled) void onFile(e.dataTransfer.files?.[0]);
+          }}
+          onPaste={(e: ClipboardEvent) => !disabled && void onFile(e.clipboardData.files?.[0])}
+          className={`flex-1 cursor-pointer rounded-lg border-2 border-dashed px-3 py-3 text-center text-xs transition-colors ${
+            over ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
+          } ${disabled ? "pointer-events-none opacity-60" : ""}`}
+        >
+          {busy ? "Enviando…" : over ? "Solte para enviar" : "Arraste, clique ou cole (Cmd+V)"}
+        </div>
         <input
+          ref={input}
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          disabled={busy || !quizId}
-          className="text-xs file:mr-2 file:rounded file:border file:bg-background file:px-2 file:py-1"
-          onChange={(e) => void onFile(e.target.files?.[0])}
+          hidden
+          onChange={(e) => {
+            void onFile(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
-        {busy && <span className="text-xs text-muted-foreground">Enviando…</span>}
         {value && !busy && (
           <button type="button" className="text-xs text-destructive" onClick={() => onChange(undefined)}>
             Remover

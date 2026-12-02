@@ -120,3 +120,21 @@ describe("stepBackgroundStyle", () => {
     expect(stepBackgroundStyle(vsl("#12140F"))).toMatchObject({ "--q-bg": "#12140F", "--q-text": "#FFFFFF", color: "#FFFFFF", backgroundImage: "none" });
   });
 });
+
+describe("stepBackgroundStyle (fundo por etapa)", () => {
+  const info = (background?: object) => ({ id: "info1", name: "Info", type: "info", hidden: false, title: "T", ctaLabel: "Ok", ...(background ? { background } : {}) }) as never;
+
+  it("sem fundo próprio não muda nada", () => {
+    expect(stepBackgroundStyle(info())).toEqual({});
+  });
+
+  it("cor troca o fundo e o texto ganha contraste", () => {
+    expect(stepBackgroundStyle(info({ color: "#12140F", imageOverlay: 30 }))).toMatchObject({ "--q-bg": "#12140F", color: "#FFFFFF", backgroundImage: "none" });
+  });
+
+  it("imagem entra por baixo de um véu da cor de fundo", () => {
+    const style = stepBackgroundStyle(info({ imageOverlay: 40 }), "https://res.cloudinary.com/x.jpg");
+    expect(style.backgroundImage).toContain('url("https://res.cloudinary.com/x.jpg")');
+    expect(style.backgroundImage).toContain("40%");
+  });
+});

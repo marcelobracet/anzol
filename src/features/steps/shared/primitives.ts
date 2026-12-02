@@ -17,6 +17,9 @@ export const ImageMedia = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   alt: z.string().max(200).default(""),
+  // Como aparece na tela (ajustado no Studio): % da largura e recorte.
+  displayWidth: z.number().int().min(20).max(100).optional(),
+  shape: z.enum(["original", "circle"]).optional(),
 });
 
 // GIF enviado ao Cloudinary e entregue como mp4/webm.
@@ -70,8 +73,17 @@ export const VoiceNote = z.object({
 });
 export type VoiceNote = z.infer<typeof VoiceNote>;
 
+// Fundo próprio de uma etapa: cor e/ou imagem, só nesta tela (o resto do quiz segue o tema).
+export const StepBackground = z.object({
+  color: Hex.optional(),
+  image: ImageMedia.optional(),
+  imageOverlay: z.number().int().min(0).max(90).default(30), // % da cor de fundo sobre a imagem (legibilidade)
+});
+export type StepBackground = z.infer<typeof StepBackground>;
+
 export const StepBase = z.object({
   id: Id,
   name: z.string().min(1).max(80), // rótulo interno no Studio e no funil
   hidden: z.boolean().default(false),
+  background: StepBackground.optional(),
 });

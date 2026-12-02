@@ -2,7 +2,8 @@
 
 import type { ComponentType } from "react";
 import type { Step, StepType } from "@/features/steps/schema";
-import { TextField } from "../components/fields";
+import { NumberField, OptionalColorField, TextField } from "../components/fields";
+import { MediaField } from "../components/media-field";
 import { errorAt, STEP_TYPE_LABELS } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 import { InfoForm } from "./info-form";
@@ -40,6 +41,44 @@ export function StepForm(props: StepFormProps) {
         error={errorAt(issues, "name")}
       />
       <Form {...props} />
+      {step.type !== "vsl" && <StepBackgroundForm {...props} />}
     </div>
+  );
+}
+
+// Fundo só desta etapa (cor e/ou imagem). Vazio = segue o fundo do tema.
+function StepBackgroundForm({ step, onChange, cloudName }: StepFormProps) {
+  const bg = step.background ?? { imageOverlay: 30 };
+  const set = (patch: Partial<typeof bg>) => {
+    const next = { ...bg, ...patch };
+    onChange({ ...step, background: next.color || next.image ? next : undefined });
+  };
+  return (
+    <details className="group rounded-lg border bg-background p-3" open={!!step.background}>
+      <summary className="cursor-pointer text-sm font-semibold">Fundo desta etapa</summary>
+      <div className="mt-3 grid gap-3">
+        <p className="text-xs text-muted-foreground">Só nesta tela. Sem nada aqui, a etapa usa o fundo do tema.</p>
+        <OptionalColorField label="Cor de fundo" value={bg.color} fallback="fundo do tema" onChange={(color) => set({ color })} />
+        <MediaField
+          label="Imagem de fundo"
+          value={bg.image}
+          allowAnimated={false}
+          sizing={false}
+          cloudName={cloudName}
+          onChange={(image) => set({ image: image?.kind === "image" ? image : undefined })}
+        />
+        {bg.image && (
+          <NumberField
+            label="Véu sobre a imagem (0 a 90%)"
+            hint="Uma camada da cor de fundo por cima da imagem, para o texto continuar legível."
+            min={0}
+            max={90}
+            step={5}
+            value={bg.imageOverlay}
+            onChange={(v) => set({ imageOverlay: Math.min(90, Math.max(0, Math.round(v ?? 0))) })}
+          />
+        )}
+      </div>
+    </details>
   );
 }
