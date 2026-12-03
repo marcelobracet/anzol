@@ -55,6 +55,7 @@ export function defaultStep(type: AddableStepType, offerId = ""): Step {
         type,
         name: "Carregamento",
         title: "Analisando suas respostas…",
+        indicator: "bar",
         messages: [{ text: "Calculando seu resultado", durationMs: 2000 }],
       };
     case "result":
