@@ -44,6 +44,12 @@ describe("resolveRoute — Studio", () => {
     });
   });
 
+  it("MCP só no host do Studio, sem sessão (auth pelo token)", () => {
+    expect(route("anzol.marcelobracet.com.br", "/api/mcp")).toEqual({ kind: "mcp" });
+    expect(route("anzol.marcelobracet.com.br", "/api/mcp/x")).toEqual({ kind: "not-found" });
+    expect(route("oferta.com", "/api/mcp")).toEqual({ kind: "not-found" });
+  });
+
   it("webhooks no host do Studio passam sem JWT (auth própria)", () => {
     expect(route("anzol.marcelobracet.com.br", "/api/webhooks/hotmart")).toEqual({
       kind: "webhook",

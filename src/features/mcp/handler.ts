@@ -1,0 +1,86 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { toToolError, type ToolError } from "./errors";
+import { READ_TOOLS, type ReadDeps, type ToolDef } from "./read-tools";
+import type { McpAuditRepository } from "./repository";
+import { canSeeLeads, type Principal, type TokenService } from "./token-service";
+
+export type McpHandlerDeps = {
+  tokens: TokenService;
+  audit: McpAuditRepository;
+  read: ReadDeps;
+  /** Origens aceitas quando o cabeçalho `Origin` vem (clientes de linha de comando não mandam). */
+  allowedOrigins: string[];
+};
+
+const json = (status: number, body: object, headers: Record<string, string> = {}) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+
+const UNAUTHORIZED = () =>
+  json(401, { ok: false, codigo: "nao_autorizado", mensagem: "Token inválido" } satisfies ToolError, { "WWW-Authenticate": 'Bearer realm="anzol"' });
+
+export const methodNotAllowed = () => json(405, { ok: false, codigo: "nao_suportado", mensagem: "Use POST" }, { Allow: "POST" });
+
+const MAX_BODY = 1_000_000;
+
+function buildServer(principal: Principal, deps: McpHandlerDeps): McpServer {
+  const server = new McpServer({ name: "anzol", version: "1.0.0" }, { capabilities: { tools: {} } });
+  for (const [name, def] of Object.entries(READ_TOOLS) as [string, ToolDef][]) {
+    server.registerTool(name, { description: def.description, inputSchema: def.input, annotations: { readOnlyHint: true } }, async (args: Record<string, unknown>) => {
+      const started = Date.now();
+      const quizId = typeof args.quizId === "string" ? args.quizId : null;
+      let result: object;
+      try {
+        result = { ok: true, ...(await def.run(args as never, { principal, deps: deps.read })) };
+        await deps.audit.countRead(principal.tokenId, principal.ownerEmail, deps.read.now().toISOString().slice(0, 10));
+        // Lead completo: cada chamada fica no registro com o número de linhas.
+        if (name === "ver_respostas" && canSeeLeads(principal.scope)) {
+          const rows = (result as { respostas: { tem_lead: boolean }[] }).respostas.filter((r) => r.tem_lead).length;
+          await deps.audit.record({ tokenId: principal.tokenId, ownerEmail: principal.ownerEmail, tool: name, quizId, outcome: "ok", durationMs: Date.now() - started, rowsReturned: rows });
+        }
+      } catch (error) {
+        result = toToolError(error);
+        if ((result as ToolError).codigo === "erro_interno") console.error(`[mcp] ${name}`, error);
+      }
+      return { content: [{ type: "text" as const, text: JSON.stringify(result) }], isError: !(result as { ok: boolean }).ok };
+    });
+  }
+  return server;
+}
+
+/** POST /api/mcp: origem, token e limite antes do SDK; um servidor por requisição, sem sessão, resposta em JSON. */
+export function createMcpHandler(deps: McpHandlerDeps) {
+  return async function handle(request: Request): Promise<Response> {
+    if (request.method !== "POST") return methodNotAllowed();
+    const origin = request.headers.get("origin");
+    if (origin && !deps.allowedOrigins.includes(origin)) {
+      return json(403, { ok: false, codigo: "sem_permissao", mensagem: "Origem não permitida" });
+    }
+
+    const principal = await deps.tokens.authenticate(request.headers.get("authorization"));
+    if (!principal) return UNAUTHORIZED();
+
+    const rate = await deps.tokens.consume(principal, "*chamada");
+    if (!rate.ok) {
+      return json(429, { ok: false, codigo: "limite", mensagem: "Limite de chamadas atingido", detalhes: { tentar_em_segundos: rate.retryAfter } }, { "Retry-After": String(rate.retryAfter) });
+    }
+
+    const body = await request.text();
+    if (body.length > MAX_BODY) return json(413, { ok: false, codigo: "limite", mensagem: "Corpo maior que 1 MB" });
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return json(400, { jsonrpc: "2.0", error: { code: -32700, message: "JSON inválido" }, id: null });
+    }
+
+    const server = buildServer(principal, deps);
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    await server.connect(transport);
+    try {
+      return await transport.handleRequest(request, { parsedBody: parsed });
+    } finally {
+      void server.close();
+    }
+  };
+}
