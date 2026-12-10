@@ -3,7 +3,7 @@ import { SCOPES, type McpAuditRepository, type McpToken, type McpTokenRepository
 
 export const TOKEN_PREFIX = "anz_";
 export const MAX_ACTIVE_TOKENS = 5;
-export const LIMITS = { perMinute: 60, perDay: 2000 } as const;
+export const LIMITS = { perMinute: 60, perDay: 2000, writesPerMinute: 20 } as const;
 
 const TOKEN_RE = /^anz_[A-Za-z0-9_-]{43}$/;
 
@@ -69,6 +69,15 @@ export function createTokenService(tokens: McpTokenRepository, audit: McpAuditRe
       }
       await tokens.touch(found.id, now.toISOString());
       return { tokenId: found.id, ownerEmail: found.ownerEmail, scope: found.scope };
+    },
+
+    /** Escritas: 20/min por token, além do limite geral. Contador à parte (buckets `wm:`/`wd:`). */
+    async consumeWrite(p: Principal, tool: string, now = new Date()): Promise<{ ok: true } | { ok: false; retryAfter: number }> {
+      const iso = now.toISOString();
+      const { minute } = await audit.hit(p.tokenId, `wm:${iso.slice(0, 16)}`, `wd:${iso.slice(0, 10)}`);
+      if (minute <= LIMITS.writesPerMinute) return { ok: true };
+      await audit.record({ tokenId: p.tokenId, ownerEmail: p.ownerEmail, tool, outcome: "limite", errorCode: "limite" });
+      return { ok: false, retryAfter: 60 - now.getUTCSeconds() };
     },
 
     /** Conta a chamada no minuto e no dia. Estourou: grava `limite` e diz quanto esperar. */

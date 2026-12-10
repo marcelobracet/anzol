@@ -1,6 +1,6 @@
 import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import type { McpAuditRepository, McpToken, McpTokenRepository, Scope } from "./repository";
+import type { McpAuditRepository, McpQuizFlagRepository, McpToken, McpTokenRepository, Scope } from "./repository";
 
 function check(error: PostgrestError | null): void {
   if (error) throw new Error(`Supabase: ${error.message}`);
@@ -33,7 +33,7 @@ const toToken = (r: Row): McpToken => ({
   revokedAt: r.revoked_at,
 });
 
-export function createSupabaseMcpStore(db: SupabaseClient): { tokens: McpTokenRepository; audit: McpAuditRepository } {
+export function createSupabaseMcpStore(db: SupabaseClient): { tokens: McpTokenRepository; audit: McpAuditRepository; quizFlags: McpQuizFlagRepository } {
   return {
     tokens: {
       async create(t) {
@@ -81,6 +81,8 @@ export function createSupabaseMcpStore(db: SupabaseClient): { tokens: McpTokenRe
           quiz_id: e.quizId ?? null,
           outcome: e.outcome,
           error_code: e.errorCode ?? null,
+          revision_before: e.revisionBefore ?? null,
+          revision_after: e.revisionAfter ?? null,
           duration_ms: e.durationMs ?? null,
           rows_returned: e.rowsReturned ?? null,
         });
@@ -94,6 +96,20 @@ export function createSupabaseMcpStore(db: SupabaseClient): { tokens: McpTokenRe
         check(error);
         const row = (Array.isArray(data) ? data[0] : data) as { minute_hits: number; day_hits: number };
         return { minute: Number(row.minute_hits), day: Number(row.day_hits) };
+      },
+    },
+    quizFlags: {
+      async markCreatedByMcp(quizId) {
+        check((await db.from("quizzes").update({ origem_mcp: true }).eq("id", quizId)).error);
+      },
+      async directEditable(quizId) {
+        const { data, error } = await db.from("quizzes").select("origem_mcp, aberto_no_studio_em").eq("id", quizId).maybeSingle();
+        check(error);
+        return !!data?.origem_mcp && data.aberto_no_studio_em === null;
+      },
+      async markOpenedInStudio(quizId, at) {
+        const { error } = await db.from("quizzes").update({ aberto_no_studio_em: at }).eq("id", quizId).eq("origem_mcp", true).is("aberto_no_studio_em", null);
+        check(error);
       },
     },
   };

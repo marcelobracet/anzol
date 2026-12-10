@@ -2,13 +2,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { toToolError, type ToolError } from "./errors";
 import { READ_TOOLS, type ReadDeps, type ToolDef } from "./read-tools";
-import type { McpAuditRepository } from "./repository";
-import { canSeeLeads, type Principal, type TokenService } from "./token-service";
+import type { AuditEntry, McpAuditRepository } from "./repository";
+import { canSeeLeads, canWrite, type Principal, type TokenService } from "./token-service";
+import { WRITE_TOOLS, type WriteAudit, type WriteDeps, type WriteToolDef } from "./write-tools";
 
 export type McpHandlerDeps = {
   tokens: TokenService;
   audit: McpAuditRepository;
   read: ReadDeps;
+  write: WriteDeps;
   /** Origens aceitas quando o cabeçalho `Origin` vem (clientes de linha de comando não mandam). */
   allowedOrigins: string[];
 };
@@ -45,7 +47,52 @@ function buildServer(principal: Principal, deps: McpHandlerDeps): McpServer {
       return { content: [{ type: "text" as const, text: JSON.stringify(result) }], isError: !(result as { ok: boolean }).ok };
     });
   }
+  for (const [name, def] of Object.entries(WRITE_TOOLS) as [string, WriteToolDef][]) {
+    server.registerTool(name, { description: def.description, inputSchema: def.input, annotations: { readOnlyHint: false, destructiveHint: false } }, async (args: Record<string, unknown>) => {
+      const result = await runWrite(name, def, args, principal, deps);
+      return { content: [{ type: "text" as const, text: JSON.stringify(result) }], isError: !result.ok };
+    });
+  }
   return server;
+}
+
+const OUTCOME: Partial<Record<ToolError["codigo"], AuditEntry["outcome"]>> = {
+  conflito_de_revisao: "conflito",
+  sem_permissao: "negado",
+  nao_suportado: "negado",
+  limite: "limite",
+};
+
+/** Escopo, limite de escritas, execução e uma linha no registro por chamada (sem os argumentos). */
+async function runWrite(name: string, def: WriteToolDef, args: Record<string, unknown>, principal: Principal, deps: McpHandlerDeps): Promise<{ ok: boolean } | ToolError> {
+  const started = Date.now();
+  const audit: WriteAudit = { quizId: typeof args.quizId === "string" ? args.quizId : null, revisionBefore: typeof args.revisao === "number" ? args.revisao : null, revisionAfter: null };
+  const base = { tokenId: principal.tokenId, ownerEmail: principal.ownerEmail, tool: name };
+  if (!canWrite(principal.scope)) {
+    await deps.audit.record({ ...base, quizId: audit.quizId, outcome: "negado", errorCode: "sem_permissao" });
+    return { ok: false, codigo: "sem_permissao", mensagem: "Este token é só de leitura" } satisfies ToolError;
+  }
+  const rate = await deps.tokens.consumeWrite(principal, name);
+  if (!rate.ok) return { ok: false, codigo: "limite", mensagem: "Limite de escritas atingido", detalhes: { tentar_em_segundos: rate.retryAfter } } satisfies ToolError;
+
+  let result: { ok: boolean } | ToolError;
+  try {
+    result = { ok: true, ...(await def.run(args as never, { principal, deps: deps.write, audit })) };
+  } catch (error) {
+    result = toToolError(error);
+    if ((result as ToolError).codigo === "erro_interno") console.error(`[mcp] ${name}`, error);
+  }
+  const codigo = result.ok ? null : (result as ToolError).codigo;
+  await deps.audit.record({
+    ...base,
+    quizId: audit.quizId,
+    revisionBefore: audit.revisionBefore,
+    revisionAfter: audit.revisionAfter,
+    outcome: codigo ? (OUTCOME[codigo] ?? "erro") : "ok",
+    errorCode: codigo,
+    durationMs: Date.now() - started,
+  });
+  return result;
 }
 
 /** POST /api/mcp: origem, token e limite antes do SDK; um servidor por requisição, sem sessão, resposta em JSON. */

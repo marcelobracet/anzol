@@ -1,0 +1,356 @@
+import { z } from "zod";
+import {
+  ADDABLE_STEP_TYPES,
+  addStep,
+  duplicateStep,
+  removeStep,
+  replaceStep,
+  toggleHidden,
+  updateSettings,
+  updateTheme,
+} from "@/features/editor/document-ops";
+import { validateForPublish } from "@/features/quiz/document/publish-rules";
+import { createEmptyDocument, parseDocument, QuizDocument, type Offer } from "@/features/quiz/document/schema";
+import { LOCALES, type CURRENCIES, type QuizRecord, type Result } from "@/features/quiz/types";
+import type { Step } from "@/features/steps/schema";
+import { newId } from "@/features/steps/shared/primitives";
+import { McpToolError, notFound } from "./errors";
+import type { McpQuizFlagRepository } from "./repository";
+import type { Principal } from "./token-service";
+
+/** Tudo que as ferramentas de escrita usam. Nenhuma publica, faz rollback, arquiva ou mexe em domínio, experimento, Pixel, GA4 ou checkout. */
+export type WriteDeps = {
+  quizzes: {
+    findById(id: string): Promise<QuizRecord | null>;
+    create(input: unknown, user: string, document: QuizDocument): Promise<Result<QuizRecord>>;
+    saveDraft(id: string, document: unknown, expectedRevision: number): Promise<Result<QuizRecord>>;
+  };
+  templateDocument(templateId: string): Promise<QuizDocument | null>;
+  flags: McpQuizFlagRepository;
+  now(): Date;
+};
+
+/** O handler lê isto depois da chamada para o registro (`mcp_audit`). */
+export type WriteAudit = { quizId: string | null; revisionBefore: number | null; revisionAfter: number | null };
+export type WriteContext = { principal: Principal; deps: WriteDeps; audit: WriteAudit };
+type Shape = z.ZodRawShape;
+export type WriteToolDef<S extends Shape = Shape> = {
+  description: string;
+  input: S;
+  run(args: z.infer<z.ZodObject<S>>, ctx: WriteContext): Promise<object>;
+};
+
+/** Offer exige URL https; pelo MCP a oferta entra com este marcador e o link real é posto no Studio. */
+export const CHECKOUT_PENDENTE = "https://checkout-pendente.invalid/";
+const AVISO_CHECKOUT = "Oferta sem link de checkout: o link é posto no Studio antes de publicar.";
+
+// es-419 é o padrão do contrato, mas LOCALES não tem es-419: usa o mais próximo, es-MX.
+const IDIOMAS = ["es-419", ...LOCALES] as const;
+const LOCALE_OF: Record<string, (typeof LOCALES)[number]> = { "es-419": "es-MX" };
+const CURRENCY_OF: Partial<Record<(typeof LOCALES)[number], (typeof CURRENCIES)[number]>> = {
+  "pt-BR": "BRL", "pt-PT": "EUR", "es-MX": "MXN", "es-AR": "ARS", "es-CO": "COP", "es-CL": "CLP", "es-PE": "PEN",
+  "es-ES": "EUR", "en-GB": "GBP", "de-DE": "EUR", "fr-FR": "EUR", "it-IT": "EUR",
+};
+
+const quizId = z.uuid().describe("ID do quiz");
+const revisao = z.number().int().min(0).describe("draftRevision lido (ver_quiz); a escrita falha se o rascunho mudou");
+const stepId = z.string().min(1).max(64).describe("ID da etapa (ver_quiz)");
+const etapa = z.record(z.string(), z.unknown()).describe("Etapa inteira, no formato de ver_etapa; o schema valida o objeto completo");
+
+// ---- ajudas ----
+
+type Issue = { path: PropertyKey[]; message: string };
+const invalid = (issues: Issue[] | undefined, fallback: string) =>
+  new McpToolError(
+    "documento_invalido",
+    "O documento resultante não passa no schema",
+    issues?.length ? issues.map((i) => ({ caminho: i.path.map(String).join("."), mensagem: i.message })) : [{ caminho: "", mensagem: fallback }],
+  );
+
+const avisos = (doc: QuizDocument, now: Date) => validateForPublish(doc, now).map((i) => i.message);
+
+/** Tira o que o MCP não pode definir: tracking (Pixel, GA4) e os links de checkout das ofertas. */
+function sanitize(raw: unknown): { doc: unknown; removedCheckout: boolean } {
+  if (typeof raw !== "object" || raw === null) return { doc: raw, removedCheckout: false };
+  const doc: Record<string, unknown> = { ...(raw as Record<string, unknown>), tracking: {} };
+  const offers = Array.isArray(doc.offers) ? doc.offers : [];
+  doc.offers = offers.map((o: unknown) => {
+    if (typeof o !== "object" || o === null) return o;
+    const rest: Record<string, unknown> = { ...(o as Record<string, unknown>) };
+    delete rest.promo;
+    return { ...rest, fullPriceUrl: CHECKOUT_PENDENTE };
+  });
+  return { doc, removedCheckout: offers.length > 0 };
+}
+
+function parsed(raw: unknown): QuizDocument {
+  const result = parseDocument(raw);
+  if (!result.success) throw invalid(result.issues as Issue[] | undefined, result.error);
+  return result.data;
+}
+
+function slugOf(name: string): string {
+  const base = name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50)
+    .replace(/-+$/g, "");
+  return `${base || "quiz"}-${newId().slice(0, 6)}`;
+}
+
+/**
+ * Lê, aplica e grava com a trava de revisão. Só para quiz criado pelo MCP e ainda não aberto no Studio;
+ * fora disso, `nao_suportado` apontando para `propor_mudancas`.
+ */
+async function edit(
+  ctx: WriteContext,
+  args: { quizId: string; revisao: number },
+  apply: (doc: QuizDocument) => QuizDocument,
+): Promise<{ revisao: number; avisos: string[] }> {
+  const { deps, audit } = ctx;
+  audit.quizId = args.quizId;
+  audit.revisionBefore = args.revisao;
+  const quiz = await deps.quizzes.findById(args.quizId);
+  if (!quiz || quiz.status === "archived") throw notFound();
+  if (!(await deps.flags.directEditable(quiz.id))) {
+    throw new McpToolError(
+      "nao_suportado",
+      "Edição direta só vale para quiz criado pelo MCP e ainda não aberto no Studio. Use propor_mudancas.",
+      { usar: "propor_mudancas" },
+    );
+  }
+  if (quiz.draftRevision !== args.revisao) throw conflict(quiz.draftRevision);
+
+  const next = apply(structuredClone(quiz.draftDocument));
+  const check = QuizDocument.safeParse(next);
+  if (!check.success) throw invalid(check.error.issues, "Documento inválido");
+
+  const saved = await deps.quizzes.saveDraft(quiz.id, check.data, args.revisao);
+  if (!saved.success) {
+    const current = await deps.quizzes.findById(quiz.id);
+    if (current && current.draftRevision !== args.revisao) throw conflict(current.draftRevision);
+    throw invalid(undefined, saved.error);
+  }
+  audit.revisionAfter = saved.data.draftRevision;
+  return { revisao: saved.data.draftRevision, avisos: avisos(saved.data.draftDocument, deps.now()) };
+}
+
+const conflict = (atual: number) =>
+  new McpToolError("conflito_de_revisao", "O rascunho mudou desde a leitura. Leia de novo e refaça.", { revisao_atual: atual });
+
+function indexOrThrow(doc: QuizDocument, id: string): number {
+  const index = doc.steps.findIndex((s) => s.id === id);
+  if (index === -1) throw notFound("Etapa");
+  return index;
+}
+
+const tool = <S extends Shape>(def: WriteToolDef<S>) => def;
+
+// ---- ferramentas ----
+
+export const WRITE_TOOLS = {
+  criar_quiz: tool({
+    description:
+      "Cria um quiz em rascunho (vazio, de um template ou de um documento). O servidor gera o slug; tracking é descartado e ofertas entram sem link de checkout. Devolve quizId e revisao para as edições seguintes.",
+    input: {
+      nome: z.string().trim().min(1).max(120),
+      origem: z.discriminatedUnion("tipo", [
+        z.object({ tipo: z.literal("vazio") }),
+        z.object({ tipo: z.literal("template"), templateId: z.string().min(1).max(64) }),
+        z.object({ tipo: z.literal("documento"), documento: z.record(z.string(), z.unknown()) }),
+      ]),
+      idioma: z.enum(IDIOMAS).optional().describe("Padrão es-419 (gravado como es-MX)"),
+      referencia: z.string().max(64).optional().describe("ID da captura (ainda não ligado)"),
+    },
+    async run(args, { principal, deps, audit }) {
+      const warnings: string[] = [];
+      let document: QuizDocument;
+      if (args.origem.tipo === "vazio") {
+        document = createEmptyDocument();
+      } else if (args.origem.tipo === "template") {
+        const template = await deps.templateDocument(args.origem.templateId);
+        if (!template) throw notFound("Template");
+        const clean = sanitize(structuredClone(template));
+        document = parsed(clean.doc);
+        if (clean.removedCheckout) warnings.push(AVISO_CHECKOUT);
+      } else {
+        const clean = sanitize(args.origem.documento);
+        document = parsed(clean.doc);
+        if (clean.removedCheckout) warnings.push(AVISO_CHECKOUT);
+      }
+
+      const idioma = args.idioma ?? "es-419";
+      const locale = LOCALE_OF[idioma] ?? (idioma as (typeof LOCALES)[number]);
+      if (idioma !== locale) warnings.push(`Idioma ${idioma} gravado como ${locale} (o Studio ainda não tem ${idioma}).`);
+      if (args.referencia) warnings.push("referencia ainda não é ligada ao quiz (fase 5).");
+
+      let created: Result<QuizRecord> | null = null;
+      for (let attempt = 0; attempt < 3 && !created?.success; attempt++) {
+        created = await deps.quizzes.create(
+          { name: args.nome, slug: slugOf(args.nome), locale, currency: CURRENCY_OF[locale] ?? "USD" },
+          principal.ownerEmail,
+          document,
+        );
+        if (!created.success && created.error !== "Esse slug já está em uso") break;
+      }
+      if (!created?.success) throw invalid(undefined, created?.error ?? "Não foi possível criar");
+
+      await deps.flags.markCreatedByMcp(created.data.id);
+      audit.quizId = created.data.id;
+      audit.revisionAfter = created.data.draftRevision;
+      return { quizId: created.data.id, revisao: created.data.draftRevision, avisos: [...warnings, ...avisos(document, deps.now())] };
+    },
+  }),
+
+  adicionar_etapa: tool({
+    description:
+      "Adiciona uma etapa: por tipo (nasce com o conteúdo padrão) ou inteira (formato de ver_etapa). Sem depois_de, vai para o fim.",
+    input: {
+      quizId,
+      revisao,
+      tipo: z.enum(ADDABLE_STEP_TYPES).optional(),
+      etapa: etapa.optional(),
+      depois_de: stepId.optional(),
+    },
+    async run(args, ctx) {
+      if (!args.tipo === !args.etapa) throw new McpToolError("documento_invalido", "Informe tipo ou etapa (um dos dois)", [{ caminho: "tipo", mensagem: "Informe tipo ou etapa" }]);
+      let added = "";
+      const result = await edit(ctx, args, (doc) => {
+        if (args.depois_de) indexOrThrow(doc, args.depois_de);
+        if (args.tipo) {
+          const r = addStep(doc, args.tipo, args.depois_de);
+          if (!r) throw new McpToolError("nao_suportado", "Esse tipo de etapa precisa de uma oferta. Crie com salvar_oferta antes.");
+          added = r.id;
+          return r.doc;
+        }
+        const step = { hidden: false, ...args.etapa, id: typeof args.etapa?.id === "string" ? args.etapa.id : newId() } as unknown as Step;
+        added = step.id;
+        const index = args.depois_de ? doc.steps.findIndex((s) => s.id === args.depois_de) + 1 : doc.steps.length;
+        return { ...doc, steps: [...doc.steps.slice(0, index), step, ...doc.steps.slice(index)] };
+      });
+      return { stepId: added, ...result };
+    },
+  }),
+
+  editar_etapa: tool({
+    description: "Troca uma etapa inteira (mesmo id). Leia com ver_etapa, altere e mande o objeto completo; não é patch.",
+    input: { quizId, revisao, etapa },
+    async run(args, ctx) {
+      const id = args.etapa.id;
+      if (typeof id !== "string") throw new McpToolError("documento_invalido", "A etapa precisa do id", [{ caminho: "etapa.id", mensagem: "Obrigatório" }]);
+      return edit(ctx, args, (doc) => {
+        indexOrThrow(doc, id);
+        return replaceStep(doc, args.etapa as unknown as Step);
+      });
+    },
+  }),
+
+  mover_etapa: tool({
+    description: "Move uma etapa para antes de outra. Sem para_antes_de, vai para o fim.",
+    input: { quizId, revisao, stepId, para_antes_de: stepId.optional() },
+    async run(args, ctx) {
+      return edit(ctx, args, (doc) => {
+        const step = doc.steps[indexOrThrow(doc, args.stepId)];
+        if (args.para_antes_de) indexOrThrow(doc, args.para_antes_de);
+        if (args.para_antes_de === args.stepId) return doc;
+        const rest = doc.steps.filter((s) => s.id !== args.stepId);
+        const at = args.para_antes_de ? rest.findIndex((s) => s.id === args.para_antes_de) : rest.length;
+        return { ...doc, steps: [...rest.slice(0, at), step, ...rest.slice(at)] };
+      });
+    },
+  }),
+
+  duplicar_etapa: tool({
+    description: "Duplica uma etapa logo depois dela, com ids internos novos.",
+    input: { quizId, revisao, stepId },
+    async run(args, ctx) {
+      let copy = "";
+      const result = await edit(ctx, args, (doc) => {
+        indexOrThrow(doc, args.stepId);
+        const r = duplicateStep(doc, args.stepId);
+        copy = r.id;
+        return r.doc;
+      });
+      return { stepId: copy, ...result };
+    },
+  }),
+
+  ocultar_etapa: tool({
+    description: "Oculta (oculta=true) ou mostra (oculta=false) uma etapa. Valor explícito: chamar duas vezes não alterna.",
+    input: { quizId, revisao, stepId, oculta: z.boolean() },
+    async run(args, ctx) {
+      return edit(ctx, args, (doc) => {
+        const step = doc.steps[indexOrThrow(doc, args.stepId)];
+        return step.hidden === args.oculta ? doc : toggleHidden(doc, args.stepId);
+      });
+    },
+  }),
+
+  remover_etapa: tool({
+    description: "Remove uma etapa. O quiz precisa ficar com ao menos uma.",
+    input: { quizId, revisao, stepId },
+    async run(args, ctx) {
+      return edit(ctx, args, (doc) => {
+        indexOrThrow(doc, args.stepId);
+        if (doc.steps.length <= 1) throw new McpToolError("documento_invalido", "O quiz precisa de ao menos uma etapa", [{ caminho: "steps", mensagem: "Mínimo de 1 etapa" }]);
+        return removeStep(doc, args.stepId);
+      });
+    },
+  }),
+
+  editar_tema: tool({
+    description: "Troca o tema inteiro (cores, fonte, raio, logo, fundo), no formato de ver_tema.",
+    input: { quizId, revisao, tema: z.record(z.string(), z.unknown()) },
+    async run(args, ctx) {
+      return edit(ctx, args, (doc) => updateTheme(doc, args.tema as unknown as QuizDocument["theme"]));
+    },
+  }),
+
+  editar_navegacao: tool({
+    description: "Troca a navegação: barra de progresso, botão voltar e modo (quiz ou só VSL).",
+    input: {
+      quizId,
+      revisao,
+      navegacao: z.object({ showProgress: z.boolean(), allowBack: z.boolean(), mode: z.enum(["quiz", "vsl"]) }),
+    },
+    async run(args, ctx) {
+      return edit(ctx, args, (doc) => updateSettings(doc, args.navegacao));
+    },
+  }),
+
+  salvar_oferta: tool({
+    description:
+      "Cria ou atualiza uma oferta (provedor e productId). O link de checkout não passa pelo MCP: oferta nova entra sem link e a existente mantém o que o Studio pôs.",
+    input: {
+      quizId,
+      revisao,
+      oferta: z.object({
+        id: z.string().min(1).max(64).optional().describe("Sem id: cria uma oferta nova"),
+        provider: z.enum(["hotmart", "kiwify"]),
+        productId: z.string().trim().min(1).max(64).optional(),
+      }),
+    },
+    async run(args, ctx) {
+      let offerId = args.oferta.id ?? newId();
+      let isNew = true;
+      const result = await edit(ctx, args, (doc) => {
+        const existing = doc.offers.find((o) => o.id === args.oferta.id);
+        if (args.oferta.id && !existing) throw notFound("Oferta");
+        isNew = !existing;
+        offerId = existing?.id ?? offerId;
+        const offer: Offer = {
+          ...(existing ?? { fullPriceUrl: CHECKOUT_PENDENTE }),
+          id: offerId,
+          provider: args.oferta.provider,
+          productId: args.oferta.productId,
+        };
+        const offers = existing ? doc.offers.map((o) => (o.id === offer.id ? offer : o)) : [...doc.offers, offer];
+        return { ...doc, offers };
+      });
+      return { ofertaId: offerId, ...result, avisos: isNew ? [AVISO_CHECKOUT, ...result.avisos] : result.avisos };
+    },
+  }),
+};

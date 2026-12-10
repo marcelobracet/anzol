@@ -6,6 +6,8 @@ import { createSupabaseDomainRepository } from "@/features/domains/supabase-repo
 import { experimentRepository } from "@/features/experiments/server";
 import { loadRecentPurchasesForReport } from "@/features/purchases/load-recent";
 import { quizService } from "@/features/quiz/server";
+import { BUILT_IN_TEMPLATES } from "@/features/templates/service";
+import { createSupabaseTemplateRepository } from "@/features/templates/supabase-repository";
 import { templateService } from "@/features/templates/server";
 import { devMemoryEnabled, devMemoryStore } from "@/lib/dev/memory-store";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -15,6 +17,7 @@ import { createInMemoryMcpStore } from "./in-memory-repository";
 import type { ReadDeps } from "./read-tools";
 import { createSupabaseMcpStore } from "./supabase-repository";
 import { createTokenService } from "./token-service";
+import type { WriteDeps } from "./write-tools";
 
 const devGlobal = globalThis as typeof globalThis & { __anzolMcpStore?: ReturnType<typeof createInMemoryMcpStore> };
 
@@ -46,6 +49,22 @@ function readDeps(): ReadDeps {
   };
 }
 
+function writeDeps(): WriteDeps {
+  const templates = devMemoryEnabled() ? devMemoryStore().templates : createSupabaseTemplateRepository(supabaseAdmin());
+  return {
+    quizzes: quizService(),
+    async templateDocument(id) {
+      const template = BUILT_IN_TEMPLATES.find((t) => t.id === id) ?? (await templates.findById(id));
+      return template ? structuredClone(template.document) : null;
+    },
+    flags: mcpStore().quizFlags,
+    now: () => new Date(),
+  };
+}
+
+/** A página do editor marca a primeira abertura: daí em diante o MCP só propõe mudanças. */
+export const mcpQuizFlags = () => mcpStore().quizFlags;
+
 // Origens de navegador aceitas, além das do próprio Studio. Lista extra em MCP_ALLOWED_ORIGINS (vírgulas).
 function allowedOrigins(): string[] {
   const extra = (process.env.MCP_ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
@@ -60,6 +79,7 @@ export async function mcpHandler() {
     tokens: createTokenService(store.tokens, store.audit),
     audit: store.audit,
     read: readDeps(),
+    write: writeDeps(),
     allowedOrigins: allowedOrigins(),
   });
 }

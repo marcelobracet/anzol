@@ -13,6 +13,7 @@ import { createInMemoryMcpStore } from "./in-memory-repository";
 import type { ReadDeps } from "./read-tools";
 import type { Scope } from "./repository";
 import { createTokenService } from "./token-service";
+import type { WriteDeps } from "./write-tools";
 
 const OWNER = "vitral@example.com";
 const NOW = new Date("2026-12-10T12:00:00Z");
@@ -82,7 +83,8 @@ beforeEach(async () => {
     domains: async () => [{ host: "oferta.example.com", isDefault: true }],
     now: () => NOW,
   };
-  handle = createMcpHandler({ tokens: createTokenService(store.tokens, store.audit), audit: store.audit, read, allowedOrigins: ["https://claude.ai"] });
+  const write: WriteDeps = { quizzes, templateDocument: async () => null, flags: store.quizFlags, now: () => NOW };
+  handle = createMcpHandler({ tokens: createTokenService(store.tokens, store.audit), audit: store.audit, read, write, allowedOrigins: ["https://claude.ai"] });
 });
 
 async function token(scope: Scope = "leitura") {
@@ -136,10 +138,10 @@ describe("HTTP", () => {
     expect((await handle(rpc("tools/list", {}, t, { Origin: "https://claude.ai" }))).status).toBe(200);
   });
 
-  it("tools/list mostra as 18 ferramentas de leitura", async () => {
+  it("tools/list mostra as 18 ferramentas de leitura e as 10 de escrita", async () => {
     const res = await handle(rpc("tools/list", {}, await token()));
     const names = (await res.json()).result.tools.map((t: { name: string }) => t.name);
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(28);
     expect(names).toEqual(expect.arrayContaining(["listar_quizzes", "ver_funil", "ver_respostas", "ver_dominios"]));
   });
 
