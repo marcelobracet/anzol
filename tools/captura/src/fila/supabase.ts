@@ -10,7 +10,7 @@ interface LinhaPedido {
 /**
  * Repositório sobre a REST/RPC do Supabase (PostgREST) com a service key, via `fetch`:
  * não precisa de `@supabase/supabase-js` para meia dúzia de chamadas. A atomicidade do
- * `pegarProximo` está na função SQL `pegar_proxima_captura` (migração `XXXX_capturas.sql`).
+ * `pegarProximo` está na função SQL `pegar_proxima_captura` (migração `0016_capturas.sql`).
  */
 export class RepositorioSupabase implements RepositorioCapturas {
   private base: string;

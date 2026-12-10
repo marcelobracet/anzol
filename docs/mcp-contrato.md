@@ -478,7 +478,7 @@ Migrações: o repositório numera os arquivos em sequência (`supabase/migratio
 
 ## Implementação das propostas e do histórico (fase 3b, só backend)
 
-Código em `src/features/propostas/`; migração `supabase/migrations/XXXX_propostas_historico.sql` (número a combinar). Onde o contrato acima era omisso ou o PR divergiu, ficou assim:
+Código em `src/features/propostas/`; migração `supabase/migrations/0017_propostas_historico.sql` (número a combinar). Onde o contrato acima era omisso ou o PR divergiu, ficou assim:
 
 - **Nomes das tabelas e colunas em português**: `quiz_propostas` e `quiz_historico` (no lugar de `quiz_proposals` e `quiz_draft_history`). `quiz_propostas` ganhou `documento_base` e `documento_proposto` (o contrato chama de `before_document` e `proposed_document`) e `quiz_historico` ganhou `documento_depois`, `desfaz_id` e `atualizado_em`. Não há `diff` guardado: os itens da proposta já são a diferença.
 - **Itens no lugar de `diffDocuments`.** A proposta guarda `itens`: um por etapa, um para a ordem das etapas (`ordem:etapas`), tema, navegação e um por oferta. Cada item tem `id` estável (`etapa:<stepId>`, `oferta:<id>`, `tema`, `navegacao`), `tipo`, `alvo`, `acao` (`adicionar`, `remover`, `editar`), `rotulo`, `antes`, `depois`, `status` (`pendente`, `aceito`, `recusado`, `obsoleto`) e `motivo`. A unidade de aceite é o item (etapa inteira, nunca campo). `diffDocuments` com rótulos por campo, para a tela, continua sendo trabalho da fase das telas.
