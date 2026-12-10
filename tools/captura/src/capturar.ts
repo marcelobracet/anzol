@@ -16,6 +16,19 @@ export interface Opcoes {
   maxCaminhos?: number;
   maxArquivoMb?: number;
   visivel?: boolean;
+  /** Chamado assim que cada tela é registrada (índice 0 = tela inicial), antes de seguir para a próxima. */
+  aoCapturarTela?: (tela: Tela, indice: number) => Promise<void>;
+  /** Cancela a captura: checado entre telas e entre ações; o navegador é fechado. */
+  sinal?: AbortSignal;
+}
+
+export class CapturaCancelada extends Error {
+  constructor() { super("captura cancelada"); this.name = "CapturaCancelada"; }
+}
+
+/** Erro do callback `aoCapturarTela`: não pode virar aviso, senão telas se perderiam em silêncio. */
+class ErroAoCapturarTela extends Error {
+  constructor(causa: unknown) { super(`falha ao gravar a tela: ${(causa as Error)?.message ?? causa}`); this.name = "ErroAoCapturarTela"; }
 }
 
 interface Acao { tipo: "opcao" | "continuar" | "formulario"; indice: number; rotulo: string }
@@ -51,8 +64,15 @@ export async function capturar(o: Opcoes): Promise<Captura> {
   const redeMidias = new Map<string, Tipo>();
 
   await mkdir(join(o.saida, "prints"), { recursive: true });
-  const browser = await chromium.launch({ headless: !o.visivel });
+  // Em contêiner (usuário não-root, /dev/shm pequeno) o Chromium precisa destes argumentos.
+  const args = process.env.CAPTURA_SEM_SANDBOX === "1" ? ["--no-sandbox", "--disable-dev-shm-usage"] : [];
+  const browser = await chromium.launch({ headless: !o.visivel, args });
+  const cancelar = () => { browser.close().catch(() => {}); };
+  const checarSinal = () => { if (o.sinal?.aborted) throw new CapturaCancelada(); };
+  const fatal = (err: unknown) => o.sinal?.aborted || err instanceof CapturaCancelada || err instanceof ErroAoCapturarTela;
+  o.sinal?.addEventListener("abort", cancelar, { once: true });
   try {
+    checarSinal();
     const ctx: BrowserContext = await browser.newContext({ viewport: { width: viewport.largura, height: viewport.altura }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     // Rastreamento não dispara (não suja o Pixel do original) e checkout nunca é aberto.
     await ctx.route("**/*", async (route) => {
@@ -134,6 +154,9 @@ export async function capturar(o: Opcoes): Promise<Captura> {
         midias: [...new Set(urls)], animacoes: e.animacoes, cores: [...cores], fontes: [...fontes], print,
       });
       nos.set(e.id, { id: e.id, tipo: "tela" });
+      if (o.aoCapturarTela) {
+        try { await o.aoCapturarTela(telas.get(e.id)!, seq - 1); } catch (err) { throw new ErroAoCapturarTela(err); }
+      }
     };
 
     const clicar = async (a: Acao, e: Estado) => {
@@ -180,10 +203,11 @@ export async function capturar(o: Opcoes): Promise<Captura> {
     const externos = new Set<string>();
 
     while (fila.length && !truncou) {
+      checarSinal();
       const id = fila.shift()!;
       const caminho = caminhos.get(id)!;
       let base: Estado;
-      try { base = await reproduzir(caminho); } catch (err) { avisos.push(`Não consegui voltar à tela ${id}: ${(err as Error).message}`); continue; }
+      try { base = await reproduzir(caminho); } catch (err) { if (fatal(err)) throw err; avisos.push(`Não consegui voltar à tela ${id}: ${(err as Error).message}`); continue; }
       if (base.id !== id) avisos.push(`Tela ${id} reproduzida com conteúdo diferente (${base.id}); percurso pode estar incompleto`);
 
       // ações possíveis nesta tela
@@ -205,6 +229,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       }
 
       for (let i = 0; i < acoes.length; i++) {
+        checarSinal();
         const a = acoes[i];
         if (arestas.length >= maxCaminhos) { truncou = true; avisos.push(`Limite de ${maxCaminhos} caminhos atingido (--max-caminhos)`); break; }
         if (a.checkout) { // registrar que existe, nunca entrar
@@ -234,6 +259,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
           }
           arestas.push({ de: id, para: depois.id, rotulo: a.rotulo, acao: a.tipo });
         } catch (err) {
+          if (fatal(err)) throw err;
           avisos.push(`Falha ao seguir "${a.rotulo}" na tela ${id}: ${(err as Error).message}`);
         }
       }
@@ -269,7 +295,12 @@ export async function capturar(o: Opcoes): Promise<Captura> {
     });
     await writeFile(join(o.saida, "captura.json"), JSON.stringify(resultado, null, 2));
     return resultado;
+  } catch (err) {
+    // Com o navegador fechado pelo cancelamento, qualquer erro do Playwright vira cancelamento.
+    if (o.sinal?.aborted && !(err instanceof CapturaCancelada)) throw new CapturaCancelada();
+    throw err;
   } finally {
-    await browser.close();
+    o.sinal?.removeEventListener("abort", cancelar);
+    await browser.close().catch(() => {});
   }
 }
