@@ -22,10 +22,10 @@ export async function duplicateVersionAction(quizId: string, versionId: string):
 }
 
 export async function restoreToDraftAction(quizId: string, versionId: string): Promise<void> {
-  await requireStudioUser();
+  const { email } = await requireStudioUser();
   const quiz = await quizService().findById(quizId);
   if (!quiz) throw new Error("Quiz não encontrado");
-  const result = await quizService().restoreToDraft(quizId, versionId, quiz.draftRevision);
+  const result = await quizService().restoreToDraft(quizId, versionId, quiz.draftRevision, email);
   if (!result.success) throw new Error(result.error);
   redirect(`/quizzes/${quizId}`);
 }

@@ -52,7 +52,7 @@ arquivos/<hash16>.<ext># imagens, GIFs, vídeos, Lottie, fontes
 
 ## Modo fila (worker)
 
-Em vez de rodar um comando por funil, workers (2 VPS em Docker) puxam pedidos da tabela `capturas` do Supabase (migração `supabase/migrations/XXXX_capturas.sql`; o número vem depois). Uma captura por vez por worker; vários workers podem rodar juntos porque `pegar_proxima_captura` usa `for update skip locked`.
+Em vez de rodar um comando por funil, workers (2 VPS em Docker) puxam pedidos da tabela `capturas` do Supabase (migração `supabase/migrations/0016_capturas.sql`; o número vem depois). Uma captura por vez por worker; vários workers podem rodar juntos porque `pegar_proxima_captura` usa `for update skip locked`.
 
 ```
 npm run worker      # tsx src/fila/cli.ts

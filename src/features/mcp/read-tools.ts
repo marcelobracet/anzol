@@ -9,6 +9,8 @@ import type { AnswerStats, ResponsePage } from "@/features/dashboard/responses-t
 import type { FunnelStats } from "@/features/dashboard/stats";
 import type { QuizDomain } from "@/features/domains/repository";
 import { issuesByStep } from "@/features/editor/document-ops";
+import { PROPOSTA_STATUS } from "@/features/propostas/types";
+import type { PropostaService } from "@/features/propostas/service";
 import type { Experiment } from "@/features/experiments/schema";
 import { validateForPublish } from "@/features/quiz/document/publish-rules";
 import type { QuizDocument } from "@/features/quiz/document/schema";
@@ -41,6 +43,8 @@ export type ReadDeps = {
   responses(quizId: string, filter: Filter, page: { search: string; limit: number; offset: number }): Promise<ResponsePage>;
   templates(): Promise<TemplateSummary[]>;
   domains(quizId: string): Promise<QuizDomain[]>;
+  /** Só leitura: aceitar, recusar e desfazer não estão no MCP (docs/mcp-contrato.md). */
+  propostas: Pick<PropostaService, "listar" | "buscar" | "conflitos" | "listarHistorico">;
   now(): Date;
 };
 
@@ -388,6 +392,88 @@ export const READ_TOOLS = {
     async run(args, { deps }) {
       const quiz = await loadQuiz(deps, args.quizId);
       return { dominios: (await deps.domains(quiz.id)).map((d) => ({ host: d.host, padrao: d.isDefault })) };
+    },
+  }),
+
+  listar_propostas: tool({
+    description: "Propostas de mudança do quiz (o que o MCP pediu e uma pessoa ainda vai aceitar ou recusar no Studio). Mais nova primeiro.",
+    input: { quizId, status: z.enum(PROPOSTA_STATUS).optional() },
+    async run(args, { deps }) {
+      const quiz = await loadQuiz(deps, args.quizId);
+      const lista = await deps.propostas.listar(quiz.id, args.status);
+      return {
+        propostas: lista.slice(0, 100).map((p) => ({
+          proposta_id: p.id,
+          status: p.status,
+          resumo: p.resumo,
+          quem: p.autor,
+          origem: p.origem,
+          revisao_base: p.revisaoBase,
+          itens: p.itens.length,
+          pendentes: p.itens.filter((i) => i.status === "pendente").length,
+          criada_em: p.criadoEm,
+          ...(p.decididoEm ? { decidida_em: p.decididoEm, decidida_por: p.decididoPor } : {}),
+        })),
+      };
+    },
+  }),
+
+  ver_proposta: tool({
+    description:
+      "Uma proposta com cada item (etapa, ordem, tema, navegação, oferta): antes, depois, status e se conflita com o rascunho de hoje. Aceitar ou recusar é só no Studio.",
+    input: { propostaId: z.uuid().describe("ID da proposta (listar_propostas ou o proposta_id devolvido pela escrita)") },
+    async run(args, { deps }) {
+      const proposta = await deps.propostas.buscar(args.propostaId);
+      if (!proposta) throw notFound("Proposta");
+      const quiz = await loadQuiz(deps, proposta.quizId);
+      const conflitos = deps.propostas.conflitos(proposta, quiz.draftDocument);
+      return {
+        proposta_id: proposta.id,
+        quizId: proposta.quizId,
+        status: proposta.status,
+        resumo: proposta.resumo,
+        quem: proposta.autor,
+        origem: proposta.origem,
+        revisao_base: proposta.revisaoBase,
+        revisao_atual: quiz.draftRevision,
+        criada_em: proposta.criadoEm,
+        conflita_com_rascunho: conflitos.size > 0,
+        itens: proposta.itens.map((i) => ({
+          id: i.id,
+          tipo: i.tipo,
+          alvo: i.alvo,
+          acao: i.acao,
+          rotulo: i.rotulo,
+          status: i.status,
+          ...(i.campos ? { campos: i.campos } : {}),
+          antes: i.antes,
+          depois: i.depois,
+          ...(conflitos.has(i.id) ? { conflito: conflitos.get(i.id) } : i.motivo ? { conflito: i.motivo } : {}),
+        })),
+      };
+    },
+  }),
+
+  ver_historico: tool({
+    description: "Histórico do rascunho do quiz, da mudança mais recente para a mais antiga: quem, quando, origem (editor, mcp, proposta, desfazer, restaurar) e resumo. Desfazer é só no Studio.",
+    input: { quizId, limite: z.number().int().min(1).max(100).optional().describe("Padrão 20") },
+    async run(args, { deps }) {
+      const quiz = await loadQuiz(deps, args.quizId);
+      const entradas = await deps.propostas.listarHistorico(quiz.id, args.limite ?? 20);
+      return {
+        revisao: quiz.draftRevision,
+        entradas: entradas.map((e) => ({
+          entrada_id: e.id,
+          quando: e.atualizadoEm,
+          quem: e.autor,
+          origem: e.origem,
+          resumo: e.resumo,
+          revisao_antes: e.revisaoAntes,
+          revisao_depois: e.revisaoDepois,
+          ...(e.propostaId ? { proposta_id: e.propostaId } : {}),
+          ...(e.desfazId ? { desfaz_entrada_id: e.desfazId } : {}),
+        })),
+      };
     },
   }),
 };

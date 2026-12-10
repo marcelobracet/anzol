@@ -9,6 +9,8 @@ import {
   updateSettings,
   updateTheme,
 } from "@/features/editor/document-ops";
+import type { PropostaService } from "@/features/propostas/service";
+import type { SaveMeta } from "@/features/propostas/types";
 import { validateForPublish } from "@/features/quiz/document/publish-rules";
 import { createEmptyDocument, parseDocument, QuizDocument, type Offer } from "@/features/quiz/document/schema";
 import { LOCALES, type CURRENCIES, type QuizRecord, type Result } from "@/features/quiz/types";
@@ -23,8 +25,10 @@ export type WriteDeps = {
   quizzes: {
     findById(id: string): Promise<QuizRecord | null>;
     create(input: unknown, user: string, document: QuizDocument): Promise<Result<QuizRecord>>;
-    saveDraft(id: string, document: unknown, expectedRevision: number): Promise<Result<QuizRecord>>;
+    saveDraft(id: string, document: unknown, expectedRevision: number, meta?: SaveMeta): Promise<Result<QuizRecord>>;
   };
+  /** Quiz que não é "novo do MCP": a escrita vira proposta. */
+  propostas: Pick<PropostaService, "criar" | "buscar" | "atualizarDocumento">;
   templateDocument(templateId: string): Promise<QuizDocument | null>;
   flags: McpQuizFlagRepository;
   now(): Date;
@@ -56,6 +60,10 @@ const quizId = z.uuid().describe("ID do quiz");
 const revisao = z.number().int().min(0).describe("draftRevision lido (ver_quiz); a escrita falha se o rascunho mudou");
 const stepId = z.string().min(1).max(64).describe("ID da etapa (ver_quiz)");
 const etapa = z.record(z.string(), z.unknown()).describe("Etapa inteira, no formato de ver_etapa; o schema valida o objeto completo");
+const propostaId = z
+  .uuid()
+  .optional()
+  .describe("Quiz que não é novo do MCP: acrescenta esta mudança a uma proposta sua ainda aberta (com a revisao dela) em vez de abrir outra. Ignorado em quiz novo do MCP");
 
 // ---- ajudas ----
 
@@ -101,41 +109,69 @@ function slugOf(name: string): string {
   return `${base || "quiz"}-${newId().slice(0, 6)}`;
 }
 
+type EditArgs = { quizId: string; revisao: number; proposta_id?: string };
+type Edited = { revisao: number; avisos: string[] } | { proposta_id: string; revisao_base: number; itens: ItemResumo[]; avisos: string[] };
+type ItemResumo = { id: string; tipo: string; alvo: string; acao: string; rotulo: string };
+
+const frase = (text: string) => text.slice(0, 200);
+
 /**
- * Lê, aplica e grava com a trava de revisão. Só para quiz criado pelo MCP e ainda não aberto no Studio;
- * fora disso, `nao_suportado` apontando para `propor_mudancas`.
+ * Lê, aplica e grava com a trava de revisão. Quiz criado pelo MCP e ainda não aberto no Studio: grava direto
+ * (histórico com origem `mcp`). Qualquer outro quiz: a mudança vira proposta e o rascunho não muda
+ * (docs/mcp-contrato.md, "Propostas"); quem decide é uma pessoa no Studio.
+ * `resumo` descreve a operação (vai para a proposta e para o histórico).
  */
-async function edit(
-  ctx: WriteContext,
-  args: { quizId: string; revisao: number },
-  apply: (doc: QuizDocument) => QuizDocument,
-): Promise<{ revisao: number; avisos: string[] }> {
-  const { deps, audit } = ctx;
+async function edit(ctx: WriteContext, args: EditArgs, apply: (doc: QuizDocument) => QuizDocument, resumo: string): Promise<Edited> {
+  const { deps, audit, principal } = ctx;
   audit.quizId = args.quizId;
   audit.revisionBefore = args.revisao;
   const quiz = await deps.quizzes.findById(args.quizId);
   if (!quiz || quiz.status === "archived") throw notFound();
-  if (!(await deps.flags.directEditable(quiz.id))) {
-    throw new McpToolError(
-      "nao_suportado",
-      "Edição direta só vale para quiz criado pelo MCP e ainda não aberto no Studio. Use propor_mudancas.",
-      { usar: "propor_mudancas" },
-    );
-  }
-  if (quiz.draftRevision !== args.revisao) throw conflict(quiz.draftRevision);
 
-  const next = apply(structuredClone(quiz.draftDocument));
+  if (await deps.flags.directEditable(quiz.id)) {
+    if (quiz.draftRevision !== args.revisao) throw conflict(quiz.draftRevision);
+    const next = apply(structuredClone(quiz.draftDocument));
+    const check = QuizDocument.safeParse(next);
+    if (!check.success) throw invalid(check.error.issues, "Documento inválido");
+
+    const saved = await deps.quizzes.saveDraft(quiz.id, check.data, args.revisao, { autor: principal.ownerEmail, origem: "mcp", resumo: frase(resumo) });
+    if (!saved.success) {
+      const current = await deps.quizzes.findById(quiz.id);
+      if (current && current.draftRevision !== args.revisao) throw conflict(current.draftRevision);
+      throw invalid(undefined, saved.error);
+    }
+    audit.revisionAfter = saved.data.draftRevision;
+    return { revisao: saved.data.draftRevision, avisos: avisos(saved.data.draftDocument, deps.now()) };
+  }
+
+  // Proposta. Nova: parte do rascunho atual (a revisão lida precisa ser a de hoje). Acrescentando: parte do
+  // documento proposto da proposta aberta, e a revisão é a base dela.
+  const existing = args.proposta_id ? await deps.propostas.buscar(args.proposta_id) : null;
+  if (args.proposta_id) {
+    if (!existing || existing.quizId !== quiz.id) throw notFound("Proposta");
+    if (existing.status !== "aberta") throw new McpToolError("nao_suportado", "Essa proposta já foi decidida. Abra outra sem proposta_id.");
+    if (existing.autor !== principal.ownerEmail) throw new McpToolError("sem_permissao", "Só quem abriu a proposta acrescenta mudanças a ela");
+    if (existing.revisaoBase !== args.revisao) throw conflict(existing.revisaoBase);
+  } else if (quiz.draftRevision !== args.revisao) {
+    throw conflict(quiz.draftRevision);
+  }
+
+  const base = existing ? existing.documentoProposto : quiz.draftDocument;
+  const next = apply(structuredClone(base));
   const check = QuizDocument.safeParse(next);
   if (!check.success) throw invalid(check.error.issues, "Documento inválido");
 
-  const saved = await deps.quizzes.saveDraft(quiz.id, check.data, args.revisao);
-  if (!saved.success) {
-    const current = await deps.quizzes.findById(quiz.id);
-    if (current && current.draftRevision !== args.revisao) throw conflict(current.draftRevision);
-    throw invalid(undefined, saved.error);
-  }
-  audit.revisionAfter = saved.data.draftRevision;
-  return { revisao: saved.data.draftRevision, avisos: avisos(saved.data.draftDocument, deps.now()) };
+  const result = existing
+    ? await deps.propostas.atualizarDocumento(existing.id, check.data, frase(`${existing.resumo} · ${resumo}`))
+    : await deps.propostas.criar({ quizId: quiz.id, revisaoBase: quiz.draftRevision, autor: principal.ownerEmail, origem: "mcp", resumo: frase(resumo), antes: quiz.draftDocument, depois: check.data });
+  if (!result.success) throw invalid(undefined, result.error);
+  const proposta = result.data;
+  return {
+    proposta_id: proposta.id,
+    revisao_base: proposta.revisaoBase,
+    itens: proposta.itens.map(({ id, tipo, alvo, acao, rotulo }) => ({ id, tipo, alvo, acao, rotulo })),
+    avisos: [`Mudança guardada como proposta: o rascunho só muda quando uma pessoa aceitar no Studio.`, ...avisos(check.data, deps.now())],
+  };
 }
 
 const conflict = (atual: number) =>
@@ -211,6 +247,7 @@ export const WRITE_TOOLS = {
     input: {
       quizId,
       revisao,
+      proposta_id: propostaId,
       tipo: z.enum(ADDABLE_STEP_TYPES).optional(),
       etapa: etapa.optional(),
       depois_de: stepId.optional(),
@@ -230,27 +267,27 @@ export const WRITE_TOOLS = {
         added = step.id;
         const index = args.depois_de ? doc.steps.findIndex((s) => s.id === args.depois_de) + 1 : doc.steps.length;
         return { ...doc, steps: [...doc.steps.slice(0, index), step, ...doc.steps.slice(index)] };
-      });
+      }, args.tipo ? `Adicionar etapa (${args.tipo})` : "Adicionar etapa");
       return { stepId: added, ...result };
     },
   }),
 
   editar_etapa: tool({
     description: "Troca uma etapa inteira (mesmo id). Leia com ver_etapa, altere e mande o objeto completo; não é patch.",
-    input: { quizId, revisao, etapa },
+    input: { quizId, revisao, proposta_id: propostaId, etapa },
     async run(args, ctx) {
       const id = args.etapa.id;
       if (typeof id !== "string") throw new McpToolError("documento_invalido", "A etapa precisa do id", [{ caminho: "etapa.id", mensagem: "Obrigatório" }]);
       return edit(ctx, args, (doc) => {
         indexOrThrow(doc, id);
         return replaceStep(doc, args.etapa as unknown as Step);
-      });
+      }, `Editar etapa ${id}`);
     },
   }),
 
   mover_etapa: tool({
     description: "Move uma etapa para antes de outra. Sem para_antes_de, vai para o fim.",
-    input: { quizId, revisao, stepId, para_antes_de: stepId.optional() },
+    input: { quizId, revisao, proposta_id: propostaId, stepId, para_antes_de: stepId.optional() },
     async run(args, ctx) {
       return edit(ctx, args, (doc) => {
         const step = doc.steps[indexOrThrow(doc, args.stepId)];
@@ -259,13 +296,13 @@ export const WRITE_TOOLS = {
         const rest = doc.steps.filter((s) => s.id !== args.stepId);
         const at = args.para_antes_de ? rest.findIndex((s) => s.id === args.para_antes_de) : rest.length;
         return { ...doc, steps: [...rest.slice(0, at), step, ...rest.slice(at)] };
-      });
+      }, `Mover etapa ${args.stepId}`);
     },
   }),
 
   duplicar_etapa: tool({
     description: "Duplica uma etapa logo depois dela, com ids internos novos.",
-    input: { quizId, revisao, stepId },
+    input: { quizId, revisao, proposta_id: propostaId, stepId },
     async run(args, ctx) {
       let copy = "";
       const result = await edit(ctx, args, (doc) => {
@@ -273,39 +310,39 @@ export const WRITE_TOOLS = {
         const r = duplicateStep(doc, args.stepId);
         copy = r.id;
         return r.doc;
-      });
+      }, `Duplicar etapa ${args.stepId}`);
       return { stepId: copy, ...result };
     },
   }),
 
   ocultar_etapa: tool({
     description: "Oculta (oculta=true) ou mostra (oculta=false) uma etapa. Valor explícito: chamar duas vezes não alterna.",
-    input: { quizId, revisao, stepId, oculta: z.boolean() },
+    input: { quizId, revisao, proposta_id: propostaId, stepId, oculta: z.boolean() },
     async run(args, ctx) {
       return edit(ctx, args, (doc) => {
         const step = doc.steps[indexOrThrow(doc, args.stepId)];
         return step.hidden === args.oculta ? doc : toggleHidden(doc, args.stepId);
-      });
+      }, `${args.oculta ? "Ocultar" : "Mostrar"} etapa ${args.stepId}`);
     },
   }),
 
   remover_etapa: tool({
     description: "Remove uma etapa. O quiz precisa ficar com ao menos uma.",
-    input: { quizId, revisao, stepId },
+    input: { quizId, revisao, proposta_id: propostaId, stepId },
     async run(args, ctx) {
       return edit(ctx, args, (doc) => {
         indexOrThrow(doc, args.stepId);
         if (doc.steps.length <= 1) throw new McpToolError("documento_invalido", "O quiz precisa de ao menos uma etapa", [{ caminho: "steps", mensagem: "Mínimo de 1 etapa" }]);
         return removeStep(doc, args.stepId);
-      });
+      }, `Remover etapa ${args.stepId}`);
     },
   }),
 
   editar_tema: tool({
     description: "Troca o tema inteiro (cores, fonte, raio, logo, fundo), no formato de ver_tema.",
-    input: { quizId, revisao, tema: z.record(z.string(), z.unknown()) },
+    input: { quizId, revisao, proposta_id: propostaId, tema: z.record(z.string(), z.unknown()) },
     async run(args, ctx) {
-      return edit(ctx, args, (doc) => updateTheme(doc, args.tema as unknown as QuizDocument["theme"]));
+      return edit(ctx, args, (doc) => updateTheme(doc, args.tema as unknown as QuizDocument["theme"]), "Editar tema");
     },
   }),
 
@@ -314,10 +351,11 @@ export const WRITE_TOOLS = {
     input: {
       quizId,
       revisao,
+      proposta_id: propostaId,
       navegacao: z.object({ showProgress: z.boolean(), allowBack: z.boolean(), mode: z.enum(["quiz", "vsl"]) }),
     },
     async run(args, ctx) {
-      return edit(ctx, args, (doc) => updateSettings(doc, args.navegacao));
+      return edit(ctx, args, (doc) => updateSettings(doc, args.navegacao), "Editar navegação");
     },
   }),
 
@@ -327,6 +365,7 @@ export const WRITE_TOOLS = {
     input: {
       quizId,
       revisao,
+      proposta_id: propostaId,
       oferta: z.object({
         id: z.string().min(1).max(64).optional().describe("Sem id: cria uma oferta nova"),
         provider: z.enum(["hotmart", "kiwify"]),
@@ -349,7 +388,7 @@ export const WRITE_TOOLS = {
         };
         const offers = existing ? doc.offers.map((o) => (o.id === offer.id ? offer : o)) : [...doc.offers, offer];
         return { ...doc, offers };
-      });
+      }, "Salvar oferta");
       return { ofertaId: offerId, ...result, avisos: isNew ? [AVISO_CHECKOUT, ...result.avisos] : result.avisos };
     },
   }),

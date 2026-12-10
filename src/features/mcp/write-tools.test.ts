@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fullDocumentInput } from "@/features/quiz/document/fixtures";
 import { parseDocument, type QuizDocument } from "@/features/quiz/document/schema";
+import { createInMemoryHistoricoRepository, createInMemoryPropostaRepository } from "@/features/propostas/in-memory-repository";
+import { createPropostaService } from "@/features/propostas/service";
 import { createInMemoryQuizRepository } from "@/features/quiz/in-memory-repository";
 import type { QuizRepository } from "@/features/quiz/repository";
 import { createQuizService } from "@/features/quiz/service";
@@ -17,6 +19,8 @@ const NOW = new Date("2026-12-10T12:00:00Z");
 let store: ReturnType<typeof createInMemoryMcpStore>;
 let repo: QuizRepository;
 let handle: (r: Request) => Promise<Response>;
+let historico: ReturnType<typeof createInMemoryHistoricoRepository>;
+let propostasRepo: ReturnType<typeof createInMemoryPropostaRepository>;
 
 function fullDocument(): QuizDocument {
   const parsed = parseDocument({ ...fullDocumentInput(), tracking: { metaPixelId: "123456789" } });
@@ -27,15 +31,19 @@ function fullDocument(): QuizDocument {
 beforeEach(() => {
   store = createInMemoryMcpStore();
   repo = createInMemoryQuizRepository();
-  const quizzes = createQuizService(repo);
+  historico = createInMemoryHistoricoRepository();
+  propostasRepo = createInMemoryPropostaRepository();
+  const quizzes = createQuizService(repo, historico);
+  const propostas = createPropostaService({ quizzes, propostas: propostasRepo, historico });
   handle = createMcpHandler({
     tokens: createTokenService(store.tokens, store.audit),
     audit: store.audit,
-    read: { now: () => NOW } as unknown as ReadDeps,
+    read: { now: () => NOW, quizzes, propostas } as unknown as ReadDeps,
     write: {
       quizzes,
       templateDocument: async (id) => (id === "tpl" ? fullDocument() : null),
       flags: store.quizFlags,
+      propostas,
       now: () => NOW,
     },
     allowedOrigins: [],
@@ -142,6 +150,10 @@ describe("edição direta", () => {
     const doc = (await repo.findById(quizId))!.draftDocument;
     expect(doc.steps).toHaveLength(2);
     expect(doc.steps[0]).toMatchObject({ type: "question", title: "Qual é o seu objetivo?" });
+    // Quiz novo do MCP segue editável direto: sem proposta, e o histórico guarda cada escrita com origem mcp.
+    expect(await propostasRepo.listar(quizId)).toEqual([]);
+    expect(historico.entries.length).toBeGreaterThan(0);
+    expect(historico.entries.every((e) => e.origem === "mcp" && e.autor === OWNER)).toBe(true);
   });
 
   it("revisão velha: conflito_de_revisao com a atual, registrado como conflito", async () => {
@@ -162,18 +174,6 @@ describe("edição direta", () => {
     expect(r.codigo).toBe("documento_invalido");
     expect(r.detalhes[0].caminho).toMatch(/^steps\.0\./);
     expect((await repo.findById(quizId))!.draftRevision).toBe(revisao);
-  });
-
-  it("quiz aberto no Studio ou que não veio do MCP: nao_suportado indicando propor_mudancas", async () => {
-    const t = await token();
-    const { quizId, revisao } = await novo(t);
-    await store.quizFlags.markOpenedInStudio(quizId, NOW.toISOString());
-    const r = await call("ocultar_etapa", { quizId, revisao, stepId: "x", oculta: true }, t);
-    expect(r).toMatchObject({ codigo: "nao_suportado", detalhes: { usar: "propor_mudancas" } });
-
-    const legado = await repo.create({ name: "Antigo", slug: "antigo", locale: "pt-BR", currency: "BRL", draftDocument: fullDocument(), createdBy: OWNER });
-    const r2 = await call("editar_tema", { quizId: legado.id, revisao: legado.draftRevision, tema: legado.draftDocument.theme }, t);
-    expect(r2.codigo).toBe("nao_suportado");
   });
 
   it("tema, navegação e oferta (sem link de checkout pelo MCP)", async () => {
@@ -200,3 +200,85 @@ describe("edição direta", () => {
     expect(r.detalhes.tentar_em_segundos).toBeGreaterThan(0);
   });
 });
+
+describe("quiz que não é novo do MCP: a escrita vira proposta", () => {
+  async function legado() {
+    return repo.create({ name: "Antigo", slug: "antigo", locale: "pt-BR", currency: "BRL", draftDocument: fullDocument(), createdBy: OWNER });
+  }
+
+  it("devolve proposta_id e itens com antes/depois, sem mexer no rascunho", async () => {
+    const t = await token();
+    const quiz = await legado();
+    const etapa = quiz.draftDocument.steps.find((s) => s.id === "q_age")!;
+    const r = await call("editar_etapa", { quizId: quiz.id, revisao: quiz.draftRevision, etapa: { ...etapa, title: "Quantos anos você tem?" } }, t);
+    expect(r.ok).toBe(true);
+    expect(r.itens).toEqual([{ id: "etapa:q_age", tipo: "etapa", alvo: "q_age", acao: "editar", rotulo: "Quantos anos você tem?" }]);
+    expect(r.revisao).toBeUndefined();
+
+    const atual = (await repo.findById(quiz.id))!;
+    expect(atual.draftRevision).toBe(quiz.draftRevision);
+    expect(atual.draftDocument.steps.find((s) => s.id === "q_age")).toMatchObject({ title: "Qual a sua idade?" });
+    expect(store.audit.entries.at(-1)).toMatchObject({ tool: "editar_etapa", outcome: "ok", revisionBefore: quiz.draftRevision, revisionAfter: null });
+
+    const ver = await call("ver_proposta", { propostaId: r.proposta_id }, t);
+    expect(ver).toMatchObject({ ok: true, status: "aberta", quem: OWNER, origem: "mcp", conflita_com_rascunho: false, revisao_base: quiz.draftRevision });
+    expect(ver.itens[0]).toMatchObject({ id: "etapa:q_age", status: "pendente", campos: ["title"] });
+    expect(ver.itens[0].antes.title).toBe("Qual a sua idade?");
+    expect(ver.itens[0].depois.title).toBe("Quantos anos você tem?");
+
+    const lista = await call("listar_propostas", { quizId: quiz.id, status: "aberta" }, t);
+    expect(lista.propostas).toMatchObject([{ proposta_id: r.proposta_id, itens: 1, pendentes: 1 }]);
+  });
+
+  it("quiz criado pelo MCP mas já aberto no Studio também só propõe", async () => {
+    const t = await token();
+    const { quizId, revisao } = await novo(t);
+    await store.quizFlags.markOpenedInStudio(quizId, NOW.toISOString());
+    const r = await call("adicionar_etapa", { quizId, revisao, tipo: "info" }, t);
+    expect(r.ok).toBe(true);
+    expect(r.proposta_id).toBeTruthy();
+    expect(r.stepId).toBeTruthy();
+    expect((await repo.findById(quizId))!.draftRevision).toBe(revisao);
+    expect(r.itens[0]).toMatchObject({ acao: "adicionar", alvo: r.stepId });
+  });
+
+  it("proposta_id acrescenta à proposta aberta; revisão velha e proposta de outro quiz falham", async () => {
+    const t = await token();
+    const quiz = await legado();
+    const revisao = quiz.draftRevision;
+    const a = await call("ocultar_etapa", { quizId: quiz.id, revisao, stepId: "info_1", oculta: true }, t);
+    const b = await call("editar_navegacao", { quizId: quiz.id, revisao, proposta_id: a.proposta_id, navegacao: { showProgress: false, allowBack: true, mode: "quiz" } }, t);
+    expect(b.proposta_id).toBe(a.proposta_id);
+    expect(b.itens.map((i: { id: string }) => i.id).sort()).toEqual(["etapa:info_1", "navegacao"]);
+    expect(await propostasRepo.listar(quiz.id)).toHaveLength(1);
+
+    const velha = await call("editar_tema", { quizId: quiz.id, revisao: revisao + 5, proposta_id: a.proposta_id, tema: quiz.draftDocument.theme }, t);
+    expect(velha.codigo).toBe("conflito_de_revisao");
+    const outro = await legado2();
+    const alheia = await call("editar_tema", { quizId: outro.id, revisao: outro.draftRevision, proposta_id: a.proposta_id, tema: outro.draftDocument.theme }, t);
+    expect(alheia.codigo).toBe("nao_encontrado");
+  });
+
+  it("revisão velha em quiz existente: conflito_de_revisao; mudança que não altera nada: documento_invalido", async () => {
+    const t = await token();
+    const quiz = await legado();
+    const velha = await call("ocultar_etapa", { quizId: quiz.id, revisao: quiz.draftRevision + 1, stepId: "info_1", oculta: true }, t);
+    expect(velha.codigo).toBe("conflito_de_revisao");
+    const nada = await call("ocultar_etapa", { quizId: quiz.id, revisao: quiz.draftRevision, stepId: "info_1", oculta: false }, t);
+    expect(nada.codigo).toBe("documento_invalido");
+  });
+
+  it("ver_historico lista as entradas do rascunho", async () => {
+    const t = await token();
+    const { quizId, revisao } = await novo(t);
+    await call("adicionar_etapa", { quizId, revisao, tipo: "info" }, t);
+    const h = await call("ver_historico", { quizId }, t);
+    expect(h.entradas).toHaveLength(1);
+    expect(h.entradas[0]).toMatchObject({ quem: OWNER, origem: "mcp", resumo: "Adicionar etapa (info)", revisao_antes: revisao, revisao_depois: revisao + 1 });
+
+  });
+});
+
+async function legado2() {
+  return repo.create({ name: "Outro", slug: "outro", locale: "pt-BR", currency: "BRL", draftDocument: fullDocument(), createdBy: OWNER });
+}

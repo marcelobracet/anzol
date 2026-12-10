@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { buildFunnel } from "@/features/dashboard/funnel";
 import type { FunnelReport } from "@/features/dashboard/report";
 import { createInMemoryExperimentRepository } from "@/features/experiments/repository";
+import { createInMemoryHistoricoRepository, createInMemoryPropostaRepository } from "@/features/propostas/in-memory-repository";
+import { createPropostaService } from "@/features/propostas/service";
 import { parseDocument } from "@/features/quiz/document/schema";
 import { fullDocumentInput } from "@/features/quiz/document/fixtures";
 import { createInMemoryQuizRepository } from "@/features/quiz/in-memory-repository";
@@ -38,7 +40,9 @@ beforeEach(async () => {
   quizId = quiz.id;
   draftOnlyId = (await repo.create({ name: "Rascunho", slug: "rascunho", locale: "pt-BR", currency: "BRL", draftDocument: document(), createdBy: OWNER })).id;
 
-  const quizzes = createQuizService(repo);
+  const historico = createInMemoryHistoricoRepository();
+  const quizzes = createQuizService(repo, historico);
+  const propostas = createPropostaService({ quizzes, propostas: createInMemoryPropostaRepository(), historico });
   const experiments = createInMemoryExperimentRepository();
   const read: ReadDeps = {
     quizzes,
@@ -81,9 +85,10 @@ beforeEach(async () => {
     }),
     templates: async () => [{ id: "t1", name: "Template", createdBy: OWNER, createdAt: NOW.toISOString(), builtIn: true }],
     domains: async () => [{ host: "oferta.example.com", isDefault: true }],
+    propostas,
     now: () => NOW,
   };
-  const write: WriteDeps = { quizzes, templateDocument: async () => null, flags: store.quizFlags, now: () => NOW };
+  const write: WriteDeps = { quizzes, templateDocument: async () => null, flags: store.quizFlags, propostas, now: () => NOW };
   handle = createMcpHandler({ tokens: createTokenService(store.tokens, store.audit), audit: store.audit, read, write, allowedOrigins: ["https://claude.ai"] });
 });
 
@@ -138,10 +143,13 @@ describe("HTTP", () => {
     expect((await handle(rpc("tools/list", {}, t, { Origin: "https://claude.ai" }))).status).toBe(200);
   });
 
-  it("tools/list mostra as 18 ferramentas de leitura e as 10 de escrita", async () => {
+  it("tools/list mostra as 21 ferramentas de leitura e as 10 de escrita", async () => {
     const res = await handle(rpc("tools/list", {}, await token()));
     const names = (await res.json()).result.tools.map((t: { name: string }) => t.name);
-    expect(names).toHaveLength(28);
+    expect(names).toHaveLength(31);
+    expect(names).toEqual(expect.arrayContaining(["listar_propostas", "ver_proposta", "ver_historico"]));
+    // Aceitar, recusar e desfazer são só do Studio.
+    expect(names.filter((n: string) => /aceitar|recusar|desfazer/.test(n))).toEqual([]);
     expect(names).toEqual(expect.arrayContaining(["listar_quizzes", "ver_funil", "ver_respostas", "ver_dominios"]));
   });
 
