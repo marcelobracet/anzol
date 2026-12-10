@@ -3,23 +3,17 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { z } from "zod";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
-import { buildBreakdown, CUTS, parseCut, type BreakdownRow, type Cut } from "@/features/dashboard/breakdown";
+import { CUTS, parseCut, type Cut } from "@/features/dashboard/breakdown";
 import { BreakdownTable } from "@/features/dashboard/components/breakdown-table";
-import { buildEngagement, type Engagement } from "@/features/dashboard/engagement";
 import { ExperimentScoreboard } from "@/features/dashboard/components/experiment-scoreboard";
 import { FlowChart } from "@/features/dashboard/components/flow-chart";
-import { buildLane, compactRows, type FlowLane } from "@/features/dashboard/flow";
-import { biggestDrops, buildFunnel } from "@/features/dashboard/funnel";
+import { compactRows } from "@/features/dashboard/flow";
+import { biggestDrops } from "@/features/dashboard/funnel";
 import { Chip, Kpi, Notice, Panel } from "@/features/dashboard/components/kit";
-import { experimentService } from "@/features/experiments/server";
-import type { Experiment } from "@/features/experiments/schema";
 import { parseFunnelQuery } from "@/features/dashboard/query";
 import { RetentionCard } from "@/features/dashboard/components/retention-card";
-import { buildRetention } from "@/features/dashboard/retention";
-import { loadDepth } from "@/features/dashboard/responses";
-import { loadBreakdown, loadFunnelStats, loadRetentionStats, loadVersionStats } from "@/features/dashboard/stats";
+import { loadFunnelReport } from "@/features/dashboard/report";
 import { quizService } from "@/features/quiz/server";
-import { playableSteps } from "@/features/runtime/engine";
 
 // Dados privados e sempre frescos.
 export const instant = false;
@@ -37,15 +31,17 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
   const sp = await searchParams;
   const now = new Date();
   const query = parseFunnelQuery(sp, now);
-  const version = quiz.publishedVersionId ? await quizService().findVersion(quiz.publishedVersionId) : null;
-
   const header = (
     <div>
       <h2 className="sr-only">Funil</h2>
     </div>
   );
 
-  if (!version) {
+  const expParam = typeof sp.exp === "string" ? sp.exp : undefined;
+  const cut: Cut = parseCut(sp.cut) ?? "device";
+  const report = await loadFunnelReport(quiz, query, { exp: expParam, cut, now });
+
+  if (!report) {
     return (
       <div className="mx-auto grid max-w-4xl gap-6 px-4 py-8">
         {header}
@@ -53,52 +49,7 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
       </div>
     );
   }
-
-  const filter = { versionId: query.scope === "current" ? version.id : null, from: query.from, to: query.to };
-  const steps = playableSteps(version.document);
-  const [stats, retentionStats, engagement] = await Promise.all([
-    loadFunnelStats(quiz.id, filter),
-    loadRetentionStats(quiz.id, filter),
-    // Sem a migração 0006 o resto do painel continua funcionando.
-    loadDepth(quiz.id, filter).then(
-      (depth): Engagement | null => buildEngagement(depth, steps.length),
-      (error: unknown) => {
-        console.error("[funnel] engajamento indisponível", String(error));
-        return null;
-      },
-    ),
-  ]);
-  const funnel = buildFunnel(steps, stats.counts, stats.purchases);
-  const vslViews = (stepId: string) => stats.counts.filter((c) => c.type === "vsl_view" && c.stepId === stepId).reduce((sum, c) => sum + c.sessions, 0);
-  const retentions = steps.flatMap((s) =>
-    s.type === "vsl"
-      ? [{ step: s, retention: buildRetention(retentionStats[s.id] ?? [], { views: vslViews(s.id), ctaAt: s.cta.showAt }) }]
-      : [],
-  );
-  // Teste A/B: o escolhido em ?exp=, senão o que está rodando. ?exp=none mostra só o fluxo do período.
-  const experiments: Experiment[] = await experimentService().list(quiz.id).catch(() => []);
-  const expParam = typeof sp.exp === "string" ? sp.exp : undefined;
-  const experiment = expParam === "none" ? null : (experiments.find((e) => e.id === expParam) ?? experiments.find((e) => e.status === "running") ?? null);
-  const expRange = experiment ? { from: experiment.startedAt, to: experiment.stoppedAt ?? now.toISOString() } : null;
-  const expDays = expRange ? (new Date(expRange.to).getTime() - new Date(expRange.from).getTime()) / 86_400_000 : 0;
-  const lanes: FlowLane[] = experiment && expRange
-    ? await Promise.all(
-        experiment.variants.map(async (v) => {
-          const [ver, st] = await Promise.all([quizService().findVersion(v.versionId), loadVersionStats(quiz.id, v.versionId, expRange)]);
-          return buildLane({ key: v.key, label: v.label, versionNumber: ver?.versionNumber ?? null, steps: ver ? playableSteps(ver.document) : [], counts: st.counts, purchases: st.purchases });
-        }),
-      )
-    : [buildLane({ key: "all", label: query.scope === "current" ? `Versão ${version.versionNumber}` : "Todas as versões", versionNumber: null, steps, counts: stats.counts, purchases: stats.purchases })];
-
-  // Funil por corte (?cut=). Sem a migração 0011 a seção mostra o aviso e o resto segue.
-  const cut: Cut = parseCut(sp.cut) ?? "device";
-  const breakdown: BreakdownRow[] | null = await loadBreakdown(quiz.id, filter, cut).then(
-    ({ counts, purchases }) => buildBreakdown(cut, steps, counts, purchases),
-    (error: unknown) => {
-      console.error("[funnel] cortes indisponíveis", String(error));
-      return null;
-    },
-  );
+  const { version, steps, stats, funnel, engagement, retentions, experiments, experiment, expDays, lanes, breakdown } = report;
 
   // Sem teste A/B e com muitas etapas, o fluxo abre enxuto; ?fluxo=todas mostra cada etapa.
   const allSteps = sp.fluxo === "todas";

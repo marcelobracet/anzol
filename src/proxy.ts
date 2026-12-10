@@ -18,6 +18,7 @@ export async function proxy(request: NextRequest) {
     case "not-found":
       return new NextResponse("Not found", { status: 404 });
     case "webhook":
+    case "mcp":
     case "runtime-api":
       return NextResponse.next();
     case "runtime":

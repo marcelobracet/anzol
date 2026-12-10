@@ -8,6 +8,7 @@ export type RouteDecision =
   | { kind: "studio"; rewrite: string | null }
   | { kind: "studio-login"; rewrite: string } // única página do Studio aberta sem sessão
   | { kind: "webhook" }
+  | { kind: "mcp" } // MCP: autentica pelo token pessoal, não pela sessão do Studio
   | { kind: "runtime"; rewrite: string }
   | { kind: "runtime-api" }
   | { kind: "not-found" };
@@ -34,6 +35,7 @@ export const STUDIO_LOGIN_PATH = "/entrar";
 function resolveStudio(pathname: string): RouteDecision {
   if (pathname === STUDIO_LOGIN_PATH) return { kind: "studio-login", rewrite: "/auth/entrar" };
   if (startsWithSegment(pathname, "/api/webhooks")) return { kind: "webhook" };
+  if (pathname === "/api/mcp") return { kind: "mcp" };
   if (startsWithSegment(pathname, "/api/studio")) return { kind: "studio", rewrite: null };
   if (["/api", "/r", "/auth"].some((p) => startsWithSegment(pathname, p))) return NOT_FOUND;
   if (startsWithSegment(pathname, "/studio")) return { kind: "studio", rewrite: null };

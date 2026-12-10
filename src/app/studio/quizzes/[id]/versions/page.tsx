@@ -5,20 +5,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { ExperimentResultsCard } from "@/features/dashboard/components/experiment-results-card";
-import {
-  buildExperimentResults,
-  type ExperimentResults,
-} from "@/features/dashboard/experiment-results";
-import {
-  loadVersionPurchases,
-  loadVersionStats,
-} from "@/features/dashboard/stats";
+import type { ExperimentResults } from "@/features/dashboard/experiment-results";
+import { loadExperimentResults } from "@/features/dashboard/report";
+import { loadVersionStats } from "@/features/dashboard/stats";
 import { domainService } from "@/features/domains/server";
 import { ExperimentPanel } from "@/features/experiments/components/experiment-panel";
 import { experimentService } from "@/features/experiments/server";
 import type { Experiment } from "@/features/experiments/schema";
 import { quizService } from "@/features/quiz/server";
-import { playableSteps } from "@/features/runtime/engine";
 import {
   duplicateVersionAction,
   restoreToDraftAction,
@@ -40,36 +34,8 @@ async function loadResults(
   quizId: string,
   experiment: Experiment,
 ): Promise<ExperimentResults | null> {
-  const range = {
-    from: experiment.startedAt,
-    to: experiment.stoppedAt ?? new Date().toISOString(),
-  };
-  const days =
-    (new Date(range.to).getTime() - new Date(range.from).getTime()) /
-    86_400_000;
   try {
-    const inputs = await Promise.all(
-      experiment.variants.map(async (v) => {
-        const [version, stats, purchases] = await Promise.all([
-          quizService().findVersion(v.versionId),
-          loadVersionStats(quizId, v.versionId, range),
-          loadVersionPurchases(quizId, v.versionId, range),
-        ]);
-        return {
-          key: v.key,
-          label: v.label,
-          versionNumber: version?.versionNumber ?? null,
-          steps: version ? playableSteps(version.document) : [],
-          counts: stats.counts,
-          purchases,
-          mainProductIds:
-            version?.document.offers.flatMap((o) =>
-              o.productId ? [o.productId] : [],
-            ) ?? [],
-        };
-      }),
-    );
-    return buildExperimentResults(inputs, days);
+    return await loadExperimentResults(quizId, experiment);
   } catch (error) {
     console.error(
       "[versions] resultado do experimento indisponível",
