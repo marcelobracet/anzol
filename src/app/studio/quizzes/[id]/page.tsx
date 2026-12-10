@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import { domainService } from "@/features/domains/server";
 import { QuizEditor } from "@/features/editor/components/quiz-editor";
+import { mcpQuizFlags } from "@/features/mcp/server";
 import { quizService } from "@/features/quiz/server";
 import { mediaEnv } from "@/lib/env";
 
@@ -15,6 +16,11 @@ export default async function QuizEditorPage({ params }: PageProps<"/studio/quiz
   if (!z.uuid().safeParse(id).success) notFound();
   const quiz = await quizService().findById(id);
   if (!quiz || quiz.status === "archived") notFound();
+
+  // Quiz criado pelo MCP deixa de aceitar edição direta na primeira abertura no Studio. Falha aqui não impede o editor.
+  await mcpQuizFlags()
+    .markOpenedInStudio(id, new Date().toISOString())
+    .catch((error: unknown) => console.error("[mcp] marcar aberto no Studio", error));
 
   const [domains, versions] = await Promise.all([domainService().listForQuiz(id), quizService().listVersions(id)]);
   const nextVersion = Math.max(0, ...versions.map((v) => v.versionNumber)) + 1;

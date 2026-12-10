@@ -23,6 +23,9 @@ export type AuditEntry = {
   outcome: AuditOutcome;
   errorCode?: string | null;
   durationMs?: number | null;
+  /** Revisão do rascunho antes e depois de uma escrita. */
+  revisionBefore?: number | null;
+  revisionAfter?: number | null;
   /** Linhas de lead completo devolvidas. */
   rowsReturned?: number | null;
 };
@@ -41,4 +44,13 @@ export interface McpAuditRepository {
   countRead(tokenId: string, ownerEmail: string, day: string): Promise<void>;
   /** Incrementa e devolve as chamadas do token no minuto e no dia. */
   hit(tokenId: string, minute: string, day: string): Promise<{ minute: number; day: number }>;
+}
+
+/** Marca de quiz criado pelo MCP (colunas `origem_mcp` e `aberto_no_studio_em` em `quizzes`). */
+export interface McpQuizFlagRepository {
+  markCreatedByMcp(quizId: string): Promise<void>;
+  /** Criado pelo MCP e ainda não aberto no editor do Studio. */
+  directEditable(quizId: string): Promise<boolean>;
+  /** Só a primeira abertura conta; quiz que não veio do MCP fica como está. */
+  markOpenedInStudio(quizId: string, at: string): Promise<void>;
 }

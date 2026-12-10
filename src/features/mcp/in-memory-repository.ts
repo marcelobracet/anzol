@@ -1,10 +1,13 @@
-import type { AuditEntry, McpAuditRepository, McpToken, McpTokenRepository } from "./repository";
+import type { AuditEntry, McpAuditRepository, McpQuizFlagRepository, McpToken, McpTokenRepository } from "./repository";
 
 // Testes e `next dev` sem Supabase.
 export function createInMemoryMcpStore(): {
   tokens: McpTokenRepository & { rows: McpToken[] };
   audit: McpAuditRepository & { entries: AuditEntry[]; reads: Map<string, number> };
+  quizFlags: McpQuizFlagRepository & { opened: Map<string, string | null> };
 } {
+  // quizId -> aberto_no_studio_em, só para quiz criado pelo MCP.
+  const opened = new Map<string, string | null>();
   const rows: McpToken[] = [];
   const entries: AuditEntry[] = [];
   const reads = new Map<string, number>();
@@ -53,6 +56,18 @@ export function createInMemoryMcpStore(): {
       },
       async hit(tokenId, minute, day) {
         return { minute: bump(`${tokenId}|${minute}`), day: bump(`${tokenId}|${day}`) };
+      },
+    },
+    quizFlags: {
+      opened,
+      async markCreatedByMcp(quizId) {
+        opened.set(quizId, null);
+      },
+      async directEditable(quizId) {
+        return opened.has(quizId) && opened.get(quizId) === null;
+      },
+      async markOpenedInStudio(quizId, at) {
+        if (opened.get(quizId) === null) opened.set(quizId, at);
       },
     },
   };

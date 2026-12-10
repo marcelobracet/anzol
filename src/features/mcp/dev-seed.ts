@@ -9,7 +9,7 @@ const DEV_OWNER = "dev@anzol.local";
 
 /**
  * Só em `next dev` sem Supabase: com MCP_DEV_TOKEN=anz_... no ambiente, registra esse token (escopo
- * leitura+leads) e um quiz publicado com algumas sessões, para testar o MCP localmente. Some ao reiniciar.
+ * leitura+escrita+leads) e um quiz publicado com algumas sessões, para testar o MCP localmente. Some ao reiniciar.
  */
 export async function seedDevMcp(store: ReturnType<typeof createInMemoryMcpStore>): Promise<void> {
   const token = process.env.MCP_DEV_TOKEN;
@@ -19,7 +19,7 @@ export async function seedDevMcp(store: ReturnType<typeof createInMemoryMcpStore
     name: "dev",
     prefix: token.slice(0, 8),
     tokenHash: hashToken(token),
-    scope: "leitura+leads",
+    scope: "leitura+escrita+leads",
     createdAt: new Date().toISOString(),
     expiresAt: null,
   });
