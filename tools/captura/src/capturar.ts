@@ -30,11 +30,14 @@ function hex(rgb: string): string | null {
   return "#" + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
 }
 
+/** Campo que pede dado pessoal ou de pagamento: a captura para antes dele e nunca envia. */
+const DADO_PESSOAL = /mail|tel|phone|whats|celular|nome|name|cpf|cnpj|document|cart|card|cvv|senha|password|endere|address|cep|zip/;
+const pedeDadoPessoal = (campos: { tipo: string; nome: string; placeholder: string }[]) =>
+  campos.some((c) => DADO_PESSOAL.test(`${c.tipo} ${c.nome} ${c.placeholder}`.toLowerCase()));
+
+/** Valor neutro para campos do próprio quiz (idade, peso, altura...), nunca para dado pessoal. */
 function valorFalso(c: { tipo: string; nome: string; placeholder: string }): string {
   const k = `${c.tipo} ${c.nome} ${c.placeholder}`.toLowerCase();
-  if (/mail/.test(k)) return "teste@example.com";
-  if (/tel|phone|whats|celular/.test(k)) return "11900000000";
-  if (/nome|name/.test(k)) return "Teste Anzol";
   if (/number|idade|age|peso|altura|weight|height/.test(k)) return "30";
   return "teste";
 }
@@ -178,6 +181,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
     const fila = [inicio.id];
     let truncou = false;
     const externos = new Set<string>();
+    const formulariosPessoais = new Set<string>();
 
     while (fila.length && !truncou) {
       const id = fila.shift()!;
@@ -190,7 +194,11 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       const acoes: (Acao & { checkout?: string })[] = [];
       const preenchiveis = base.campos.length > 0;
       const links = base.clicaveis;
-      if (preenchiveis) {
+      if (preenchiveis && pedeDadoPessoal(base.campos)) {
+        // regra do playbook: parar no formulário de e-mail/telefone/pagamento sem enviar dados
+        formulariosPessoais.add(id);
+        avisos.push(`Parei no formulário de dados pessoais da tela ${id} sem enviar nada; as telas depois dele não foram capturadas`);
+      } else if (preenchiveis) {
         const envio = links.find((c) => c.tag === "button" || c.tag === "input") ?? links[0];
         if (envio) acoes.push({ tipo: "formulario", indice: envio.indice, rotulo: envio.rotulo });
         else avisos.push(`Formulário sem botão de envio na tela ${id}`);

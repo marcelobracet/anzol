@@ -35,7 +35,7 @@ arquivos/<hash16>.<ext># imagens, GIFs, vídeos, Lottie, fontes
 
 1. Grava a rede; se achar um JSON com lista de etapas (ou `__NEXT_DATA__`), salva em `fonte/` e marca `fonte.principal`. O percurso tela por tela roda mesmo assim, para ter prints, grafo e animações.
 2. Busca em largura: cada tela é reaberta repetindo o caminho de ações desde o início (funciona em SPA sem URL por tela).
-3. Formulário: preenche com dados falsos (`teste@example.com`, `Teste Anzol`, `11900000000`) e segue.
+3. Formulário: se algum campo pede dado pessoal ou de pagamento (e-mail, telefone, nome, documento, cartão, endereço), a captura para nessa tela sem preencher nem enviar, e registra um aviso; as telas depois dele ficam de fora, como manda o playbook. Campos do próprio quiz (idade, peso, altura) são preenchidos com valores neutros e a captura segue.
 4. Checkout (domínios de pagamento ou caminhos `/checkout`, `/pagamento`…): vira nó `checkout` com o domínio; a requisição é abortada, nunca abre nem preenche.
 5. Rastreamento (Pixel, GTM, Clarity etc.) é bloqueado na rede, então a captura não suja as métricas do original. Parâmetros de afiliado/UTM saem de todas as URLs gravadas; chaves como `pixelId` e `checkoutUrl` saem da definição.
 
