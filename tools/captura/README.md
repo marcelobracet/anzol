@@ -49,3 +49,39 @@ arquivos/<hash16>.<ext># imagens, GIFs, vídeos, Lottie, fontes
 - Idioma: atributo `lang` do HTML; sem ele, heurística simples (pt/es/en).
 - Não captura anúncio do Swipe Offers nem transcreve VSL.
 - Sem proxy, sem anti-detecção: sites que bloqueiam automação vão falhar.
+
+## Modo fila (worker)
+
+Em vez de rodar um comando por funil, workers (2 VPS em Docker) puxam pedidos da tabela `capturas` do Supabase (migração `supabase/migrations/XXXX_capturas.sql`; o número vem depois). Uma captura por vez por worker; vários workers podem rodar juntos porque `pegar_proxima_captura` usa `for update skip locked`.
+
+```
+npm run worker      # tsx src/fila/cli.ts
+```
+
+| Env | Obrigatória | Para quê |
+|---|---|---|
+| `SUPABASE_URL` | sim | URL do projeto (`https://xxx.supabase.co`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | sim | service key; as tabelas não têm política pública |
+| `WORKER_NOME` | não | nome gravado em `capturas.worker` (padrão: hostname) |
+| `ARMAZENAMENTO_DIR` | não | pasta onde prints, mídias e `captura.json` ficam (padrão: temp do sistema; na imagem, `/dados`) |
+| `CAPTURA_SEM_SANDBOX` | não | `1` liga `--no-sandbox` e `--disable-dev-shm-usage` no Chromium (a imagem já define) |
+
+Status: `na_fila` -> `capturando` -> `pronta` | `parou_no_limite` (bateu `maxTelas`/`maxCaminhos`) | `falhou` | `cancelada`.
+
+- **Pedido:** linha em `capturas` com `url` e, opcionalmente, `limites` (`{"maxTelas":40,"maxCaminhos":200,"maxArquivoMb":10}`).
+- **Telas:** cada tela vai para `capturas_telas` (`ordem` 0 = inicial) assim que é capturada, junto com o `batimento_em`. `contagens.capturaJson` aponta para o `captura.json` completo (grafo, mídias, cores).
+- **Cancelar:** `update capturas set status = 'cancelada'`. O worker confere a cada tela (e a cada 30 s) e fecha o navegador.
+- **Travada:** sem batimento há 3 min, o pedido volta para `na_fila` (telas parciais apagadas) e é refeito do zero; até 2 tentativas, depois `falhou`. A varredura roda em cada worker, a cada 30 s.
+- **Armazenamento:** hoje só local (`ArmazenamentoLocal`, interface `Armazenamento` em `src/fila/armazenamento.ts`); o R2 entra como outra implementação. Em Docker, monte um volume em `/dados` para não perder os arquivos com o contêiner.
+- **Encerrar:** o 1º `SIGTERM`/`SIGINT` termina a captura em andamento e sai; o 2º sai na hora (o pedido fica `capturando` e volta pela regra de travada). Use `--stop-timeout=300`.
+
+### Docker
+
+```bash
+docker build -t anzol-captura-worker tools/captura
+docker run -d --restart=unless-stopped --init --memory=1.5g --stop-timeout=300 \
+  -e WORKER_NOME=vps1 -e SUPABASE_URL=https://xxx.supabase.co -e SUPABASE_SERVICE_ROLE_KEY=... \
+  -v anzol-capturas:/dados anzol-captura-worker
+```
+
+**Teto de memória: `--memory=1.5g`** por worker (um Chromium por vez). Se o contêiner for morto por falta de memória, o pedido volta pela regra de travada.

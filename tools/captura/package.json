@@ -7,6 +7,7 @@
   "scripts": {
     "navegador": "playwright-core install chromium",
     "captura": "tsx src/cli.ts",
+    "worker": "tsx src/fila/cli.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
