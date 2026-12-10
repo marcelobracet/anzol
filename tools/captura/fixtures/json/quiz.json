@@ -1,0 +1,4 @@
+{"quiz":{"nome":"Quiz JSON","pixelId":"9876543210","checkoutUrl":"https://pay.hotmart.com/ABC123?aff=77","etapas":[
+{"type":"question","title":"Qual sua idade?","options":["18-30","31-45"],"next":"e2"},
+{"type":"question","title":"Quanto quer perder?","options":["5 kg","10 kg"],"next":"e3"},
+{"type":"result","title":"Seu plano","components":[{"type":"text","text":"Pronto!"}],"next":null}]}}
