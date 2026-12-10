@@ -11,8 +11,9 @@ import { revalidateQuizRuntime } from "@/features/runtime/revalidate-quiz";
 import { cloudinaryUploadEnv, r2Env } from "@/lib/env";
 
 export async function saveDraftAction(id: string, document: unknown, revision: number): Promise<Result<{ revision: number }>> {
-  await requireStudioUser();
-  const result = await quizService().saveDraft(id, document, revision);
+  const { email } = await requireStudioUser();
+  // Ponto central de salvar do Studio: o serviço registra o histórico (uma entrada por sessão de edição).
+  const result = await quizService().saveDraft(id, document, revision, { autor: email, origem: "editor" });
   return result.success ? { success: true, data: { revision: result.data.draftRevision } } : result;
 }
 

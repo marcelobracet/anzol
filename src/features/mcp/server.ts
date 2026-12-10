@@ -4,6 +4,7 @@ import { loadAnswerStats, loadResponses } from "@/features/dashboard/responses";
 import { loadVersionStats } from "@/features/dashboard/stats";
 import { createSupabaseDomainRepository } from "@/features/domains/supabase-repository";
 import { experimentRepository } from "@/features/experiments/server";
+import { propostaService } from "@/features/propostas/server";
 import { loadRecentPurchasesForReport } from "@/features/purchases/load-recent";
 import { quizService } from "@/features/quiz/server";
 import { BUILT_IN_TEMPLATES } from "@/features/templates/service";
@@ -45,6 +46,7 @@ function readDeps(): ReadDeps {
     responses: loadResponses,
     templates: () => templateService().list(),
     domains: (quizId) => domains.listForQuiz(quizId),
+    propostas: propostaService(),
     now: () => new Date(),
   };
 }
@@ -58,6 +60,7 @@ function writeDeps(): WriteDeps {
       return template ? structuredClone(template.document) : null;
     },
     flags: mcpStore().quizFlags,
+    propostas: propostaService(),
     now: () => new Date(),
   };
 }
