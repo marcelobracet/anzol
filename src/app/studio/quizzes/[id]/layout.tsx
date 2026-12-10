@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
+import { propostaService } from "@/features/propostas/server";
 import { quizService } from "@/features/quiz/server";
 import { QuizTabs } from "@/features/studio-nav/quiz-tabs";
 
@@ -14,6 +15,14 @@ export default async function QuizLayout({ children, params }: LayoutProps<"/stu
   const quiz = await quizService().findById(id);
   if (!quiz || quiz.status === "archived") notFound();
 
+  // O contador da aba não pode derrubar a tela do quiz (ex.: migration de propostas ainda não aplicada).
+  let abertas = 0;
+  try {
+    abertas = (await propostaService().listar(quiz.id, "aberta")).length;
+  } catch (error) {
+    console.error("[propostas] contador da aba indisponível", String(error));
+  }
+
   return (
     <>
       <div className="border-b bg-background px-3 sm:px-4">
@@ -23,7 +32,7 @@ export default async function QuizLayout({ children, params }: LayoutProps<"/stu
             {quiz.status === "published" ? "Publicado" : "Rascunho"}
           </Badge>
         </div>
-        <QuizTabs quizId={quiz.id} />
+        <QuizTabs quizId={quiz.id} abertas={abertas} />
       </div>
       {children}
     </>
