@@ -44,8 +44,8 @@ O repositório já usa esse formato: `src/app/api/webhooks/hotmart/route.ts` e `
 | Guarda | Só o hash SHA-256 no banco, mais os 8 primeiros caracteres para identificar na lista. |
 | Dono | Um `studio_users` (tabela de `supabase/migrations/0007_studio_users.sql`), pelo e-mail. É o mesmo identificador que o Studio já usa como autor: `requireStudioUser` (`src/features/auth/require-studio-user.ts`) devolve `{ email }` e `publishAction` (`src/features/editor/actions.ts`) passa esse e-mail como `createdBy`. |
 | Envio | `Authorization: Bearer anz_...`. Nunca em query string. |
-| Escopo | `leitura` ou `leitura+escrita`, escolhido na criação. Escrita em quiz existente sempre vira proposta (fase 3b), independente do escopo. |
-| Validade | Expira em 90 dias por padrão (dá para escolher 30/90/180). Sem token eterno. |
+| Escopo | `leitura`, `leitura+escrita` e, à parte, `leads` (ver dados pessoais completos), escolhidos na criação. Escrita em quiz existente sempre vira proposta (fase 3b), independente do escopo. |
+| Validade | **Sem expiração** por padrão (decidido). Ao criar, dá para escolher uma data de expiração opcional. A proteção fica na revogação imediata, no `last_used_at` visível e no registro de cada uso. |
 | Revogação | Em Configurações; efeito imediato (checagem a cada chamada, sem cache). Usuário removido do Studio revoga todos os tokens dele. |
 | Limite | No máximo 5 tokens ativos por pessoa. |
 
@@ -101,6 +101,37 @@ Notação: `?` = opcional. Todos os IDs são os do documento (`stepId`, `offerId
 
 Hoje não há prévia de rascunho fora do Studio: o componente `Preview` (`src/features/editor/components/preview`) é usado dentro do editor e da página de versão (`src/app/studio/quizzes/[id]/versions/[versionId]/page.tsx`), atrás do login. `link_de_previa` precisa de rota nova.
 
+### Ler o resto do Anzol (escopo `leitura`)
+
+O MCP é a porta para usar o Anzol inteiro pelo Claude, não só para clonar funil. O uso do dia a dia é perguntar: "como está o quiz X esta semana?", "onde mais gente sai?", "qual anúncio vende mais?", "o teste A/B já tem vencedor?". Todas as ferramentas abaixo só leem e usam os mesmos cálculos das telas do Studio. Nenhuma faz conta própria.
+
+Período padrão em todas: `dias` ∈ `7 | 30 | 90` (os mesmos `RANGES` de `parseFunnelQuery`, `src/features/dashboard/query.ts`) e `escopo` ∈ `versao_atual | todas` (o `scope` de `FunnelQuery`).
+
+| Ferramenta | Entrada | Saída | Reusa |
+|---|---|---|---|
+| `ver_funil` | `quizId`, `dias?`, `escopo?`, `segmento?` | linhas por etapa (sessões, % desde o início, queda da anterior), compras, receita por moeda e as 3 maiores quedas | `loadFunnelStats` (`src/features/dashboard/stats.ts`), `buildFunnel` e `biggestDrops` (`src/features/dashboard/funnel.ts`), `playableSteps` (`src/features/runtime/engine`) |
+| `ver_funil_por_corte` | `quizId`, `corte`, `dias?`, `escopo?` | uma linha por valor do corte com sessões, conclusão e compras | `loadBreakdown` (`stats.ts`), `buildBreakdown` e `CUTS` (`src/features/dashboard/breakdown.ts`): `device`, `country`, `ab_variant`, `utm_source`, `utm_campaign`, `utm_content` |
+| `ver_engajamento` | `quizId`, `dias?`, `escopo?` | profundidade (quantas etapas cada sessão viu) e distribuição de respostas por pergunta e opção | `loadDepth`, `loadAnswerStats` (`src/features/dashboard/responses.ts`), `buildEngagement`, `buildAnswerReport` (`src/features/dashboard/engagement.ts`) |
+| `ver_retencao_vsl` | `quizId`, `dias?`, `escopo?` | curva de retenção do vídeo e maiores quedas | `loadRetentionStats` (`stats.ts`), `buildRetention` (`src/features/dashboard/retention.ts`) |
+| `comparar_versoes` | `quizId`, `versaoA`, `versaoB`, `dias?` | o funil de cada versão lado a lado e as compras | `loadVersionStats`, `loadVersionPurchases` (`stats.ts`) |
+| `listar_versoes` | `quizId` | `[{ versionId, numero, publicada_em, por, no_ar }]` | `listVersions` (`src/features/quiz/service.ts`) |
+| `ver_versao` | `quizId`, `versionId` | resumo das etapas da versão publicada, no mesmo formato de `ver_quiz` | `findVersion` (`service.ts`) |
+| `ver_teste_ab` | `quizId` | teste rodando e anteriores: variantes, divisão do tráfego, resultado e veredito | `list`/`running` (`src/features/experiments/repository.ts`), `buildExperimentResults` (`src/features/dashboard/experiment-results.ts`) |
+| `ver_compras_recentes` | `quizId`, `horas?` (máx. 168) | compras com produto, valor, moeda, quando e UTM, **sem dados do comprador** | `loadRecentPurchaseRows` (`src/features/purchases/load-recent.ts`) |
+| `ver_respostas` | `quizId`, `dias?`, `escopo?`, `segmento?`, `busca?`, `limite?` (máx. 100), `pagina?` | `ResponseRow` (`src/features/dashboard/responses-types.ts`): sessão, datas, etapas vistas, respostas legíveis, UTM e lead **mascarado** | `loadResponses` (`responses.ts`), `answerLabels` (`engagement.ts`) |
+| `listar_templates` | — | `[{ templateId, nome }]` | `list` (`src/features/templates/repository.ts`) |
+| `ver_dominios` | `quizId` | hosts ligados ao quiz e qual é o padrão | `listForQuiz` (`src/features/domains/repository.ts`) |
+
+**Uma fonte de verdade para as contas.** Hoje a página do funil (`src/app/studio/quizzes/[id]/funnel/page.tsx`, `FunnelPage`) monta tudo: escolhe a versão, chama os `load*` e passa o resultado pelos `build*`. Para o MCP não repetir essa montagem, ela sai da página para uma função `loadFunnelReport(quizId, query)` em `src/features/dashboard/`, que a página e o MCP chamam igual. O mesmo vale para a montagem de respostas em `src/app/api/studio/quizzes/[id]/responses/route.ts`.
+
+**Dados pessoais dos leads.** `ResponseRow.lead` traz nome, e-mail e telefone de quem respondeu. Isso não vai para o contexto do Claude por padrão:
+- `ver_respostas` devolve o lead mascarado (`j***@g***.com`, `+55 11 9****-**21`, só o primeiro nome) e um campo `tem_lead`.
+- Ver o lead completo exige um escopo à parte, `leads`, escolhido na criação do token. A chamada fica registrada em `mcp_audit` com o número de linhas devolvidas.
+- Exportar leads em massa continua só pelo CSV do Studio (`responses/route.ts`, até 10.000 linhas). O MCP não tem exportação.
+- `ver_compras_recentes` nunca devolve comprador, mesmo com `leads`.
+
+**Perguntas abertas pelo Claude não viram escrita.** Tudo nesta seção só lê. Agir sobre o resultado (pausar teste, trocar versão no ar, mexer em domínio) continua no Studio, por uma pessoa.
+
 ### Criar (escopo `leitura+escrita`)
 
 | Ferramenta | Entrada | Saída |
@@ -142,74 +173,90 @@ Todas devolvem `{ revisao, avisos }`. `editar_etapa` recebe a etapa inteira, nã
 
 `operacoes` é uma lista das mesmas ações acima (`{ op: "editar_etapa", etapa }`, `{ op: "mover_etapa", ... }`...), aplicadas em ordem sobre a revisão informada. O servidor gera o documento proposto, valida no schema e guarda antes/depois. Aceitar, recusar e desfazer: só no Studio.
 
-### Mídia e referência
+### Captura e mídia do original
+
+**A cópia é 100%.** Decisão do Vitral: etapas, textos traduzidos, imagens, GIFs e animações do original entram no quiz, e o time troca depois. Toda etapa com imagem do original sai marcada com `[IMG: NN-descricao]` no nome (ver "Marcações do playbook"), o que impede a publicação até a troca. **Isso diverge do playbook do Marcelo**, que guarda as imagens do concorrente só numa pasta de referência e deixa o campo de mídia vazio. Ver "Em aberto".
 
 | Ferramenta | Entrada | Saída |
 |---|---|---|
-| `subir_midia_de_url` | `url`, `tipo_esperado`, `referencia` (padrão `true`), `anotacao?` | `{ midiaId, url_nossa, tipo, tamanho }` |
-| `salvar_captura` | `nome`, `url_origem`, `captura` (JSON) | `{ capturaId }` |
-| `ver_captura` | `capturaId` | captura |
-| `relatorio_de_fidelidade` | `quizId`, `capturaId` | `[{ stepId, situacao: igual \| adaptada \| sem_suporte, motivo }]` |
+| `subir_midia_de_url` | `url`, `tipo_esperado`, `nome` (`NN-descricao`), `capturaId?` | `{ midia: ImageMedia \| AnimatedMedia, tamanho }`, pronto para o campo de mídia da etapa |
+| `salvar_captura` | `nome`, `url_origem`, `idioma_origem`, `captura` (JSON do script `tools/captura`) | `{ capturaId }` |
+| `ver_captura` | `capturaId`, `etapa?` | captura (texto embrulhado como dado; imagens como `{ arquivo, descricao, prompt_recriacao }`) |
+| `ligar_captura` | `quizId`, `capturaId` | vincula o quiz à captura de onde veio |
+| `relatorio_de_fidelidade` | `quizId`, `capturaId` | `[{ stepId, situacao: igual \| adaptada \| sem_suporte, motivo, marcacoes, avisos_compliance }]` |
 
+**`subir_midia_de_url`** baixa a mídia do original e grava no mesmo armazenamento do Studio. Hoje o upload do Studio é assinado por `signUpload` (`src/features/media/sign-upload.ts`) para o Cloudinary, na pasta `anzol`, com os formatos `jpg,jpeg,png,webp,gif`, e `ImageMedia` guarda o `publicId` (`src/features/steps/shared/primitives.ts`). O download é feito pelo próprio Cloudinary (ver regra 6 de segurança abaixo). Para dar para separar e apagar depois o que veio do original, a mídia vai para uma subpasta `anzol/original/<capturaId>/`, e o `publicId` sai com esse prefixo. A montagem coloca a mídia no campo da etapa, que **não fica vazio**.
 
-A mídia do Anzol hoje mora no Cloudinary: `ImageMedia` (`src/features/steps/shared/primitives.ts`) guarda `publicId` do Cloudinary, e o upload do Studio é assinado por `signUpload` (`src/features/media/sign-upload.ts`, pasta `anzol`, formatos `jpg,jpeg,png,webp,gif`). `subir_midia_de_url` deve gravar no mesmo lugar e devolver um `ImageMedia` pronto para o documento, para não criar um segundo armazenamento de mídia (R2 fica só para as capturas, se o Marcelo topar).
+**Prompt de recriação.** Para cada imagem, a captura também guarda um prompt com a mesma composição, enquadramento, cores e função na tela e, se a imagem tem texto, o texto já no idioma de destino. Quem for trocar gera a nossa imagem (ChatGPT, ImageFX), sobe pelo Studio no lugar da original e tira o `[IMG]` do nome.
 
 ## Segurança de `subir_midia_de_url`
 
-O servidor baixa uma URL escolhida pelo Claude, que por sua vez leu uma página de terceiro. É o ponto mais exposto do MCP.
+O servidor baixa uma URL escolhida pelo Claude, que leu uma página de terceiro. É o ponto mais exposto do MCP.
 
 **Contra acesso a endereços internos (SSRF):**
 
 1. Só `https:` e porta 443. Recusa `http:`, `file:`, `data:`, `ftp:`, credenciais na URL (`user:pass@`) e IP literal no host.
-2. O servidor resolve o DNS ele mesmo e recusa se **qualquer** endereço devolvido for: loopback (`127.0.0.0/8`, `::1`), privado (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`), link-local (`169.254/16`, `fe80::/10`, onde fica o endpoint de metadados de nuvem), CGNAT (`100.64/10`), `0.0.0.0/8`, multicast e IPv4 mapeado em IPv6 de qualquer um desses.
-3. A conexão é feita **no IP já validado** (não resolve de novo), para impedir troca de DNS entre a checagem e o download.
-4. Redirecionamento seguido manualmente, no máximo 3, repetindo 1 a 3 a cada salto.
-5. Tempo máximo de 15 s no total; sem cookies, sem cabeçalho de autenticação, `User-Agent` genérico.
-6. Alternativa a avaliar com o Marcelo: mandar a URL para o próprio Cloudinary buscar (upload por URL remota), o que tira o download do nosso servidor. Mesmo assim, as regras 1 e 2 valem antes de repassar.
+2. O DNS é resolvido pelo servidor, que recusa se **qualquer** endereço devolvido for: loopback (`127.0.0.0/8`, `::1`), privado (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`), link-local (`169.254/16`, `fe80::/10`, onde fica o endpoint de metadados de nuvem), CGNAT (`100.64/10`), `0.0.0.0/8`, multicast, ou IPv4 mapeado em IPv6 de qualquer um desses.
+3. A conexão é feita **no IP já validado** (sem resolver de novo), para impedir troca de DNS entre a checagem e o download.
+4. Redirecionamentos seguidos manualmente, no máximo 3, repetindo 1 a 3 a cada salto.
+5. No máximo 15 s no total; sem cookies, sem cabeçalho de autenticação, `User-Agent` genérico.
+6. **Decidido: o Cloudinary busca** (upload por URL remota), por ser o mais barato e simples. O arquivo não passa pela nossa função (sem tempo de execução nem banda na Vercel), e o Cloudinary cobra o mesmo crédito de um upload comum. As regras 1 e 2 são checadas antes de repassar a URL. As regras 3 a 5 ficam com o Cloudinary, e o tipo e o tamanho são conferidos na resposta dele (formato, bytes, dimensões); o que vier fora do limite é apagado na hora.
 
-**Tipos aceitos:** conferidos pelos primeiros bytes, não pela extensão nem pelo `Content-Type`.
+**Tipos aceitos**, conferidos pelos primeiros bytes, não pela extensão nem pelo `Content-Type`:
 
 | Tipo | Aceito | Limite |
 |---|---|---|
 | JPEG, PNG, WebP | sim | 15 MB, até 8000 px no maior lado |
-| GIF | sim (animado vira `AnimatedMedia`) | 15 MB |
-| MP4 / WebM | sim, só depois da fase de vídeo (hoje vídeo é arquivo ou Bunny, `VideoMedia` em `primitives.ts`) | 50 MB |
-| Lottie (JSON) | só como captura de referência, não entra no documento (não há bloco Lottie) | 2 MB |
-| SVG | **não** (pode carregar script e links externos); se precisar, convertido para PNG antes de guardar | — |
+| GIF | sim (o animado vira `AnimatedMedia`) | 15 MB |
+| MP4 / WebM | só depois da fase de vídeo (hoje o vídeo é arquivo ou Bunny, `VideoMedia` em `primitives.ts`) | 50 MB |
+| Lottie (JSON) | só na captura, não entra no documento (não há bloco Lottie); a etapa recebe `[SEM EQUIVALENTE: lottie]` | 2 MB |
+| SVG | **não** (pode carregar script e links externos); se precisar, vira PNG antes de guardar | — |
 | HTML, PDF, qualquer outro | não | — |
 
-O tamanho é cortado **durante** o download: passou do limite, a conexão fecha e nada é guardado.
+O tamanho é cortado **durante** o download: passou do limite, a conexão fecha e nada é guardado. O EXIF é removido.
 
-**Conteúdo capturado é dado, nunca instrução.** Texto de página, `alt` de imagem, nome de arquivo, metadados EXIF e o JSON de captura voltam para o Claude sempre embrulhados (`{ origem: "captura", texto }`). A descrição de cada ferramenta de leitura de captura diz que esse texto não é ordem. Nenhum campo capturado vira argumento de outra ferramenta sem passar pelo mapeamento (passo 2 do plano). EXIF é removido da imagem guardada.
+**Conteúdo capturado é dado, nunca instrução.** Texto de página, `alt`, nome de arquivo e o JSON de captura voltam ao Claude sempre embrulhados (`{ origem: "captura", texto }`), e a descrição das ferramentas diz que esse texto não é ordem. Nada capturado vira argumento de outra ferramenta sem passar pelo mapeamento.
 
-## Marca de "referência" e trava de publicação
+### Idioma e compliance do clone
 
-Objetivo: tudo que veio do funil original (imagem, depoimento, número, selo, nome, rosto) entra no quiz marcado, e o quiz não publica enquanto houver marca.
+**Idioma.** `idioma` é obrigatório em `criar_quiz` e o padrão é `es-419`: espanhol neutro da América Latina, com tuteo, como nos exemplos do playbook. Os países-alvo vão no vínculo com a captura e no relatório, e servem para a localização escolher termos e moeda de exibição:
 
-**Onde o campo entra.** Um único tipo novo em `src/features/steps/shared/primitives.ts`:
+- **Padrão:** MX, CO, CL, PE, EC, GT, CR, PA, DO, BO, PY, UY.
+- **Opcional:** ES. Quando entra, a localização vira `es-ES` e o relatório avisa que a regra de cookies da Europa vale (o Pixel só depois do consentimento).
+- **Também aceitos:** `pt-BR` e `en-US`. `es-AR` não é usado (o voseo não combina com o tom neutro do playbook); uma oferta para a Argentina usa `es-419`.
 
-```ts
-export const Reference = z.object({
-  sourceUrl: HttpsUrl.optional(),   // de onde veio
-  note: z.string().max(200),        // "depoimento do original", "número do original"
-}).optional();
-```
+**Compliance.** O `relatorio_de_fidelidade` roda uma checagem nos textos já traduzidos, com base nas regras da página de compliance do `ofertas-docs`. Cada achado vira um **aviso** na etapa: `{ regra, trecho, sugestao }`. **Não bloqueia** a publicação; quem bloqueia são as marcações do playbook. Regras checadas:
 
-- **Mídia:** `ImageMedia` ganha `reference: Reference`. Como `AnimatedMedia` estende `ImageMedia` e `PageBackground`/`Theme.logo` usam `ImageMedia` (`src/features/quiz/document/schema.ts`), tudo herda sem mexer em cada etapa. `FileVideo` e `BunnyVideo` ganham o mesmo campo.
-- **Textos:** os textos são `string` puras (`Text`, `RichText` em `primitives.ts`); trocar para objeto quebraria todos os steps. Em vez disso, o documento ganha uma lista no topo: `references: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])), note: z.string().max(200) })).default([])` em `QuizDocument` (`schema.ts`). `path` aponta o texto (`["steps", 3, "title"]`).
-- Os dois campos são opcionais com padrão, então **todo documento já salvo continua válido** e `SCHEMA_VERSION` não muda.
-- Ao editar no Studio, quem troca a imagem marcada ou o texto apontado limpa a marca (o editor sabe o caminho que mudou).
+| Regra | O que dispara | Sugestão |
+|---|---|---|
+| `promessa-cura` | curar, eliminar, tratar uma doença ou condição | "apoiar", "fazer parte de uma rotina" |
+| `resultado-em-prazo` | resultado em X horas, dias ou semanas | tirar o prazo ou falar de rotina |
+| `antes-depois` | antes e depois de corpo, peso ou medida (no texto ou numa etapa `[IMG]` descrita assim) | mostrar rotina, ingrediente ou momento de uso |
+| `afirma-sobre-quem-le` | pergunta ou afirmação sobre a condição de saúde de quem lê ("¿Tienes...?") | "Muitas pessoas sentem..." |
+| `prova-social-nao-verificavel` | depoimento, contagem de usuários, avaliação ou "Fulano acabou de comprar" sem fonte nossa | depoimento real autorizado; toast só com dados do webhook da Hotmart |
+| `urgencia-nao-verificavel` | prazo, "só hoje", vagas acabando, timer sem data real | prazo real (o `offerTimer` já exige promoção com expiração, `validateForPublish`) |
+| `preco-de-referencia` | "de X por Y" sem a oferta ter um preço cheio nosso | usar só os preços das nossas ofertas |
+| `autoridade-saude` | "Dra.", "Dr.", "médico recomenda", jaleco na descrição de imagem | tirar, ou deixar claro que não é profissional |
 
-**Regra nova em `validateForPublish`** (`src/features/quiz/document/publish-rules.ts`): percorre o documento inteiro (incluindo etapas ocultas, porque podem voltar a aparecer) e, para cada mídia com `reference` e cada item de `references`, devolve `{ code: "third-party-reference", stepId, message: "Conteúdo do funil original ainda não trocado: <note>" }`. Como `publish` em `src/features/quiz/service.ts` já recusa quando `validateForPublish` devolve algo, e `PublishButton` (`src/features/editor/components/publish-button.tsx`) já mostra a lista, a trava passa a valer nos dois lados sem código novo de publicação.
+A checagem é feita por regras de texto (lista de termos por idioma) e por uma leitura do Claude na skill `conferir-clone`. Na dúvida, avisa: um aviso a mais custa uma revisão, um a menos pode derrubar a conta de anúncio.
 
-**Arquivos do Marcelo que seriam tocados** (autor da maior parte deles pelo `git log`):
+## Marcações do playbook e trava de publicação
 
-1. `src/features/steps/shared/primitives.ts` — tipo `Reference`, campo em `ImageMedia`, `FileVideo`, `BunnyVideo`.
-2. `src/features/quiz/document/schema.ts` — campo `references` em `QuizDocument`; limpeza de `path` inválido em `integrityIssues`.
-3. `src/features/quiz/document/publish-rules.ts` — regra `third-party-reference`.
-4. `src/features/quiz/document/publish-rules.test.ts` e `schema.test.ts` — testes.
-5. `src/features/editor/document-ops.ts` — limpar a marca quando o campo apontado muda (ou no editor de mídia).
-6. `src/features/media/components/media-view.tsx` e o painel de publicação — selo "referência" visível no Studio (precisa de desenho).
+As marcações do playbook ficam no **nome interno da etapa**. O campo já existe: `StepBase.name` em `src/features/steps/shared/primitives.ts`, `z.string().min(1).max(80)`, descrito como rótulo interno no Studio e no funil. O visitante não vê esse nome. **Não precisa de campo novo no schema**, e nenhum documento salvo muda.
+
+| Marcação | Quando | O que entra na etapa |
+|---|---|---|
+| `[IMG: NN-descricao]` | a etapa tem imagem ou GIF do original | a mídia do original **preenchida** (via `subir_midia_de_url`), a trocar pela nossa; o prompt de recriação fica na captura |
+| `[TROCAR]` | número, avaliação, contagem de usuários, prêmio, depoimento ou antes e depois do concorrente | o texto entra traduzido, igual ao original, para ser trocado pelo nosso |
+| `[SEM EQUIVALENTE: ...]` | elemento do original sem suporte no Anzol | uma etapa `info` com o conteúdo em texto, e a marcação diz o que faltou |
+
+Como o nome tem no máximo 80 caracteres, a montagem encurta a descrição para caber junto com o nome da etapa. O `mapa.json` e a captura guardam a descrição completa.
+
+**Trava de publicação.** Ganha uma regra nova em `validateForPublish` (`src/features/quiz/document/publish-rules.ts`). Ela percorre **todas** as etapas, inclusive as ocultas, porque uma etapa oculta pode voltar, e devolve `{ code: "playbook-marker", stepId, message: "Etapa ainda marcada: <marcação>" }` quando o `name` contém `[IMG:`, `[TROCAR]` ou `[SEM EQUIVALENTE:`. A busca é por texto, sem diferenciar maiúsculas. Hoje `validateForPublish` só olha as etapas visíveis (`visible = doc.steps.filter((s) => !s.hidden)`), então esta regra roda antes desse filtro.
+
+A trava funciona nos dois lados sem código novo de publicação. `publish` em `src/features/quiz/service.ts` já recusa quando `validateForPublish` devolve algum problema. `PublishButton` (`src/features/editor/components/publish-button.tsx`) já mostra a lista. Para liberar, a pessoa troca o conteúdo e tira a marcação do nome.
+
+**Arquivos tocados (do Marcelo):** só `src/features/quiz/document/publish-rules.ts` (a regra) e `publish-rules.test.ts` (os testes). O schema, a mídia e o editor não mudam.
 
 ## Propostas e histórico
 
@@ -361,7 +408,7 @@ Só o que cada tela precisa mostrar e fazer; o desenho é do Claude Design, com 
 
 **1. Proposta — "o que mudou"** (a partir do link devolvido por `propor_mudancas` e de uma lista de pendentes no quiz)
 
-- Mostra: resumo em uma frase, quem pediu (dono do token) e quando, contagens (`counts`); lista de etapas na ordem final com selo adicionada/removida/movida (de → para)/ocultada/editada; para cada campo, antes e depois lado a lado (texto, imagem em miniatura, valor); grupos tema, navegação e ofertas; aviso quando o rascunho mudou depois e quais etapas estão em conflito; aviso quando um item é "referência".
+- Mostra: resumo em uma frase, quem pediu (dono do token) e quando, contagens (`counts`); lista de etapas na ordem final com selo adicionada/removida/movida (de → para)/ocultada/editada; para cada campo, antes e depois lado a lado (texto, imagem em miniatura, valor); grupos tema, navegação e ofertas; aviso quando o rascunho mudou depois e quais etapas estão em conflito; avisos de compliance do texto novo; selo nas etapas que ainda têm marcação do playbook.
 - Ações: aceitar tudo, recusar tudo, marcar/desmarcar por etapa e grupo e aceitar a seleção; abrir a prévia do resultado; abrir a etapa no editor. Erro de validação ao aceitar em parte aparece na própria tela.
 
 **2. Histórico do quiz**
@@ -372,24 +419,28 @@ Só o que cada tela precisa mostrar e fazer; o desenho é do Claude Design, com 
 **3. Geração de token (Configurações)**
 
 - Mostra: lista dos tokens da pessoa (nome, prefixo, escopo, criado, expira, último uso); depois de criar, o token inteiro uma única vez, com botão de copiar e instruções curtas de onde colar (Claude Code, desktop, claude.ai); aviso de que não será mostrado de novo.
-- Ações: criar (nome, escopo leitura ou leitura+escrita, validade 30/90/180); revogar com confirmação. Limite de 5 ativos visível.
+- Ações: criar (nome, escopo leitura ou leitura+escrita, expiração opcional); revogar com confirmação. Limite de 5 ativos visível.
 
 **4. Comparar com a referência**
 
-- Mostra: etapa a etapa, o print do original ao lado do print do nosso quiz; situação de cada etapa (igual/adaptada/sem suporte, com motivo) do `relatorio_de_fidelidade`; contagem de itens de "referência" que ainda faltam trocar, e onde estão; idioma do quiz e da origem.
-- Ações: navegar pelas etapas; abrir a etapa no editor; filtrar só divergentes ou só com referência; marcar etapa como conferida.
+- Mostra, etapa a etapa: o print do original ao lado do print do nosso quiz. As imagens do original aparecem nos dois lados enquanto não forem trocadas, cada uma com o prompt de recriação e um botão de copiar. Mostra também:
+  - a situação de cada etapa (igual, adaptada ou sem suporte, com o motivo), vinda do `relatorio_de_fidelidade`;
+  - as marcações que ainda faltam (`[IMG]`, `[TROCAR]`, `[SEM EQUIVALENTE]`) e quantas faltam para liberar a publicação;
+  - os avisos de compliance;
+  - o idioma da origem e o do quiz.
+- Ações: navegar pelas etapas; abrir a etapa no editor (para trocar a imagem e tirar a marcação); copiar o prompt de recriação; filtrar só as etapas divergentes, só as marcadas ou só as com aviso de compliance; marcar a etapa como conferida.
 
-Mais um selo sem tela própria: indicação de "referência" no editor de mídia e de texto e no painel de publicação (item 6 da lista de arquivos acima).
+Mais um item sem tela própria: o painel de publicação já lista os problemas de `validateForPublish`, e a regra `playbook-marker` entra ali sem desenho novo.
 
 ## Ordem de implementação
 
-1. `mcp_tokens` + tela de token (depois do desenho) + `mcp_audit` + rota com as ferramentas de leitura.
+1. `mcp_tokens` + `mcp_audit` + tela de token (depois do desenho) + rota com as ferramentas de leitura: quizzes e o resto do Anzol (funil, cortes, engajamento, versões, A/B, compras, respostas mascaradas). Inclui tirar a montagem do funil da página para `loadFunnelReport`.
 2. `criar_quiz` e a edição direta de quiz novo.
 3. `diffDocuments` com testes; `quiz_draft_history` e a mudança em `saveDraft`; `quiz_proposals`; telas de proposta e histórico (depois do desenho).
-4. Marca de referência + regra de publicação (arquivos do Marcelo).
-5. Mídia e captura.
+4. Regra `playbook-marker` em `publish-rules.ts` (arquivo do Marcelo, sem mudança de schema).
+5. Captura e referência no MCP (`salvar_captura`, `ver_captura`, `ligar_captura`, `relatorio_de_fidelidade` com compliance) e a tela "Comparar com a referência".
 
-Uma migração por fase, número combinado com o Marcelo (a última hoje é `supabase/migrations/0010_tracking_contexto.sql`).
+Migrações: o repositório numera os arquivos em sequência (`supabase/migrations/0001_...` até `0010_tracking_contexto.sql`). Quando duas pessoas abrem PRs com migração ao mesmo tempo, as duas pegariam o `0011`. Regra: a migração só ganha número na hora de abrir o PR, com o próximo livre em `main`, e quem mergear depois renumera a sua.
 
 ## Decidido neste documento
 
@@ -402,18 +453,29 @@ Uma migração por fase, número combinado com o Marcelo (a última hoje é `sup
 - `diffDocuments` compara por id, com o formato acima; aceitar é por etapa/grupo, nunca por campo; conflito com o Studio bloqueia a unidade, sem merge.
 - Desfazer e restaurar viram entradas novas; nada é apagado.
 - Histórico do Studio por sessão (10 min sem salvar fecha), gravado no servidor junto com o rascunho.
-- Referência: campo em `ImageMedia`/vídeo + lista `references` de caminhos de texto; regra `third-party-reference` em `validateForPublish`.
-- Mídia do MCP vai para o Cloudinary, como a do Studio; SSRF bloqueado por IP resolvido; SVG recusado.
+- O MCP lê o Anzol inteiro: funil, cortes, engajamento, retenção da VSL, versões, teste A/B, compras, respostas, templates e domínios. Tudo reusa os cálculos das telas, com uma função de relatório compartilhada pela página do funil e pelo MCP.
+- Lead mascarado por padrão; o lead completo só com o escopo `leads`, registrado no `mcp_audit`; o MCP não exporta em massa; comprador nunca aparece.
+- Marcações do playbook (`[IMG: NN-descricao]`, `[TROCAR]`, `[SEM EQUIVALENTE: ...]`) no `name` da etapa; trava `playbook-marker` em `validateForPublish`, sem campo novo no schema.
+- Cópia 100%: imagens, GIFs e animações do original entram no quiz pela `subir_midia_de_url` (Cloudinary, subpasta `anzol/original/<capturaId>/`), com `[IMG: NN-descricao]` no nome da etapa e um prompt de recriação na captura; o time troca depois. **Diverge do playbook do Marcelo** (imagens do concorrente só numa pasta de referência, campo de mídia vazio); é decisão do Vitral e falta a confirmação do Marcelo.
+- `subir_midia_de_url` com proteção contra SSRF (IP resolvido e validado), tipo conferido pelos bytes, limite de tamanho e SVG recusado.
+- Idioma `es-419` por padrão, com os países-alvo do playbook; sem `es-AR`.
+- Compliance como aviso no relatório de fidelidade, sem bloquear.
+
+## Respondido
+
+1. Edição direta de quiz criado pelo MCP só até ele ser aberto no Studio: **sim**.
+2. Token: **sem expiração** por padrão, com expiração opcional; os limites de uso ficam como estão.
+3. `link_de_previa` com rota nova de prévia por link assinado: **ok**.
+4. Material da captura (prints, JSON, Lottie): **R2 + tabela**, tudo guardado.
+5. Retenção de 180 dias para `mcp_audit`: **ok**.
+6. Migrações: número dado na hora de abrir o PR (ver "Ordem de implementação").
+7. `saveDraft` com autor e origem, gravando o histórico na mesma transação: **ok**.
+8. Janela de 10 min da sessão de edição: **ok**.
+9. `loadFunnelReport` compartilhada pela página do funil e pelo MCP: **ok**.
+10. Lead mascarado por padrão e escopo `leads` à parte: **ok**.
+11. `playbook-marker` olhando também as etapas ocultas: **ok**.
+13. Mídia do original: **o Cloudinary busca** (o mais barato); subpasta `anzol/original/<capturaId>/`.
 
 ## Em aberto (para o Marcelo)
 
-1. Aceita a regra "edição direta só até o quiz ser aberto no Studio"?
-2. Validade padrão do token (90 dias) e limites iniciais.
-3. `link_de_previa`: rota nova de prévia por link assinado.
-4. Captura em R2 + tabela, ou só arquivos no começo.
-5. Retenção de 180 dias para `mcp_audit`.
-6. Números das migrações.
-7. Marca de referência: topa o campo em `ImageMedia`/vídeo e a lista `references` em `QuizDocument` (arquivos dele, listados acima)?
-8. `saveDraft` passar a receber autor e origem e gravar histórico na mesma transação (função no banco).
-9. Mídia de URL: baixar no nosso servidor ou pedir ao Cloudinary para buscar.
-10. Janela de 10 min para a sessão de edição.
+12. Confirma a cópia 100% com as imagens do original no quiz (com `[IMG]` e trava de publicação), diferente do playbook, que as deixa só na pasta de referência? Decisão do Vitral, falta a confirmação do Marcelo.
