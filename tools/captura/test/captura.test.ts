@@ -47,33 +47,30 @@ describe("navegador real contra fixtures", { timeout: 120_000 }, () => {
     const dir = await pasta();
     const r = await capturar({ url: `${srv.base}/ramificado/`, saida: dir });
     Captura.parse(JSON.parse(await texto(dir))); // válido pelo esquema
-    assert.equal(r.telas.length, 5);
+    assert.equal(r.telas.length, 4); // para no formulário de dados pessoais
     const rot = (id: string) => r.telas.find((t) => t.id === id)!.textos[0];
     const porTitulo = (t: string) => r.telas.find((x) => x.textos[0] === t)!.id;
     const inicio = porTitulo("Qual seu objetivo?");
     const qa = porTitulo("Quantos quilos quer perder?");
     const qb = porTitulo("Quantas vezes treina por semana?");
     const lead = porTitulo("Onde enviamos seu resultado?");
-    const fim = porTitulo("Seu resultado está pronto");
     assert.equal(r.grafo.inicio, inicio);
-    const checkout = r.grafo.nos.find((n) => n.tipo === "checkout")!;
-    assert.ok(checkout.id.startsWith("checkout:127.0.0.1"));
-    const arestas = r.grafo.arestas.map((a) => `${rot(a.de) ?? a.de}|${a.rotulo}|${a.para === checkout.id ? "CHECKOUT" : rot(a.para)}|${a.acao}`).sort();
+    assert.ok(!r.grafo.nos.some((n) => n.tipo === "checkout"), "não passa do formulário, então não chega ao checkout");
+    const arestas = r.grafo.arestas.map((a) => `${rot(a.de) ?? a.de}|${a.rotulo}|${rot(a.para)}|${a.acao}`).sort();
     assert.deepEqual(arestas, [
-      "Onde enviamos seu resultado?|Ver resultado|Seu resultado está pronto|formulario",
       "Qual seu objetivo?|Emagrecer|Quantos quilos quer perder?|opcao",
       "Qual seu objetivo?|Ganhar massa|Quantas vezes treina por semana?|opcao",
       "Quantas vezes treina por semana?|2 vezes|Onde enviamos seu resultado?|opcao",
       "Quantas vezes treina por semana?|4 vezes|Onde enviamos seu resultado?|opcao",
       "Quantos quilos quer perder?|10 kg|Onde enviamos seu resultado?|opcao",
       "Quantos quilos quer perder?|5 kg|Onde enviamos seu resultado?|opcao",
-      "Seu resultado está pronto|Quero agora|CHECKOUT|continuar",
     ].sort());
-    assert.ok([qa, qb, lead, fim].every(Boolean));
+    assert.ok([qa, qb, lead].every(Boolean));
+    assert.ok(r.avisos.some((a) => a.includes("formulário de dados pessoais") && a.includes(lead)));
     assert.equal(r.idioma.detectado, "pt-BR");
     assert.ok(r.telas.every((t) => t.print && t.cores.length > 0 && t.fontes.length > 0));
     // animação CSS e campos do formulário
-    assert.ok(r.telas.find((t) => t.id === fim)!.animacoes.some((a) => a.tipo === "css-animation" && a.nome === "pulsar" && a.duracaoMs === 1500));
+    assert.ok(r.telas.find((t) => t.id === lead)!.animacoes.some((a) => a.tipo === "css-animation" && a.nome === "pulsar" && a.duracaoMs === 1500));
     assert.deepEqual(r.telas.find((t) => t.id === lead)!.campos.map((c) => c.nome), ["nome", "email"]);
     // mídias baixadas com nome pelo hash
     const gif = r.midias.find((m) => m.tipo === "gif")!;
@@ -91,6 +88,8 @@ describe("navegador real contra fixtures", { timeout: 120_000 }, () => {
     for (const proibido of ["aff=123", "aff=999", "/checkout/oferta", "1234567890", "fbevents", "utm_source"]) assert.ok(!t.includes(proibido), `vazou: ${proibido}`);
     assert.ok(!srv.pedidos.some((p) => p.startsWith("/checkout")), "o navegador abriu o checkout");
     assert.ok(!srv.pedidos.includes("/fbevents.js"), "o script de rastreamento foi carregado");
+    assert.ok(!srv.pedidos.some((p) => p.includes("teste%40example.com") || p.includes("teste@example.com")), "enviou o formulário");
+    assert.ok(!t.includes("Seu resultado está pronto"), "passou do formulário de dados pessoais");
   });
 
   test("funil linear (várias páginas)", async () => {

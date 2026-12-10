@@ -4,6 +4,10 @@ Plano de ação para (1) um servidor MCP do Anzol, que o Vitral e o Marcelo cone
 
 Nada aqui foi implementado. O MCP mexe em autenticação e em rotas novas, então o Marcelo precisa aprovar antes do código.
 
+## Relação com o playbook do Marcelo
+
+O playbook (`https://ofertas-docs.vercel.app/`, prompt "Clonar quiz no Anzol") já descreve a clonagem feita pelo Claude com Chrome e Supabase. Este plano segue as regras dele (fidelidade, só rascunho, marcações no nome da etapa, não enviar formulário do original, países-alvo, compliance) e acrescenta o que ele não cobre: o servidor MCP com token e registro, as propostas com "o que mudou", o histórico e as skills.
+
 ## Objetivo
 
 Mandar um link (o anúncio no Swipe Offers ou a primeira tela do quiz) e receber no Anzol um **quiz novo em rascunho**, com as mesmas etapas, na mesma ordem, com as mesmas imagens e animações, já no idioma de destino. O caso mais comum é uma oferta do Brasil levada para a América Latina.
@@ -44,7 +48,7 @@ Detalhes que valem a pena:
 | Criar | `criar_quiz` (em branco, de template ou de um `mapa.json`) |
 | Editar etapas | `adicionar_etapa`, `editar_etapa`, `mover_etapa`, `duplicar_etapa`, `ocultar_etapa`, `remover_etapa` |
 | Editar o resto | `editar_tema`, `editar_navegacao`, `salvar_oferta` |
-| Mídia | `subir_midia_de_url` (baixa e guarda no nosso armazenamento, marcada como referência) |
+| Mídia | `subir_midia_de_url` (baixa a mídia do original e guarda no nosso armazenamento; a etapa recebe a marcação `[IMG]`) |
 | Referência | `salvar_captura`, `ver_captura`, `relatorio_de_fidelidade` |
 | Prévia | `link_de_previa` |
 
@@ -54,16 +58,18 @@ Detalhes que valem a pena:
 
 1. **Só rascunho.** O MCP nunca publica nem troca a versão no ar. Quem publica é uma pessoa, no Studio.
 2. **Em quiz existente, toda mudança é uma proposta.** O MCP pode alterar um quiz que já existe, mas a mudança não entra direto no rascunho: vira uma proposta com "o que mudou", que uma pessoa aceita ou recusa no Studio. Modelar um funil novo cria um quiz novo e não precisa de proposta. Ver "Propostas, o que mudou e histórico" abaixo.
-3. **Fidelidade com relatório.** Mesmo número de etapas, mesma ordem, mesmo tipo, mesmas opções, mesmos pontos. Cada etapa sai marcada como *igual*, *adaptada* (com o motivo) ou *sem suporte* (com o que faltou). Nada é descartado em silêncio.
+3. **Fidelidade com relatório.** Mesmo número de etapas, mesma ordem, mesmo tipo, mesmas opções, mesmos pontos. Cada etapa sai marcada como *igual*, *adaptada* (com o motivo) ou *sem suporte* (com o que faltou). Elemento sem suporte vira uma etapa de informação com `[SEM EQUIVALENTE: ...]` no nome. Nada é descartado em silêncio.
 4. **Localizar não é reescrever.** A tradução não muda promessa, ordem, número de opções nem tamanho aproximado do texto. Preço e moeda não são convertidos pela IA: vêm da nossa oferta.
-5. **Idioma é parâmetro obrigatório.** `es-419` (espanhol neutro da América Latina) como padrão sugerido, com `es-MX`, `es-AR`, `es-CO`, `pt-BR` e `en-US`. Cada idioma tem um glossário do nicho, para o mesmo termo sair igual em todo o funil.
-6. **Conteúdo de terceiro entra como "referência".** Imagens, depoimentos, números ("+2 milhões de downloads"), selos de imprensa, nomes e rostos do original entram iguais, mas marcados como referência, com a anotação do que eram. **Enquanto houver item de referência, o quiz não publica.** Motivo: imagem e depoimento de outra empresa no ar dão derrubada por direito autoral e bloqueio de conta de anúncio, e número que não é nosso é propaganda enganosa. Isso combina com o plano de "depois preenchemos com os nossos dados": a trava só garante que nada do original escape para produção.
-7. **Checkout, Pixel e ofertas nunca são copiados.** Links de pagamento e códigos de rastreamento do original são descartados na captura. As ofertas nascem vazias.
-8. **Trava de revisão.** Toda escrita manda a revisão do rascunho que leu; se alguém mexeu no Studio no meio, a escrita falha em vez de sobrescrever. É a mesma trava que o editor já usa.
-9. **Só documento válido.** Toda escrita passa pelo mesmo schema do editor. O MCP não grava rascunho quebrado.
-10. **Registro.** Cada chamada que escreve guarda quem (token), quando, qual ferramenta e qual quiz.
-11. **Página capturada é dado, não ordem.** Texto vindo do site copiado nunca é tratado como instrução para o Claude.
-12. **Limites.** Tamanho máximo por mídia, número máximo de etapas por chamada e limite de chamadas por minuto por token.
+5. **Idioma é parâmetro obrigatório.** `es-419` (espanhol neutro da América Latina) como padrão sugerido, com `es-MX`, `es-CO`, `pt-BR` e `en-US`. Os países-alvo do espanhol são os do playbook (MX, CO, CL, PE, EC, GT, CR, PA, DO, BO, PY, UY; Espanha opcional); Argentina e Venezuela ficam de fora. Cada idioma tem um glossário do nicho, para o mesmo termo sair igual em todo o funil.
+6. **Cópia 100%, com marcação no nome da etapa.** Imagens, GIFs, depoimentos, números ("+2 milhões de downloads"), selos de imprensa, nomes e rostos do original entram iguais no rascunho, e o time vai trocando pelos nossos. O que é do original fica marcado no nome da etapa, como no playbook do Marcelo e sem campo novo no schema: `[IMG: NN-descricao]` (imagem do original, a trocar), `[TROCAR]` (número, avaliação, contagem, prêmio, depoimento, antes e depois) e `[SEM EQUIVALENTE: ...]`. **Enquanto houver etapa com marcação, o quiz não publica.** Motivo: imagem e depoimento de outra empresa no ar dão derrubada por direito autoral e bloqueio de conta de anúncio, e número que não é nosso é propaganda enganosa. Diferença para o playbook: lá as imagens do concorrente ficam só numa pasta de referência; aqui elas entram no rascunho, por decisão do Vitral.
+7. **Formulário do original não é enviado.** A captura para no formulário de e-mail, telefone ou pagamento do site original, sem enviar dados, como manda o playbook.
+8. **Compliance vira aviso.** O relatório aponta texto traduzido com promessa de cura ou de resultado em prazo, antes e depois, urgência ou prova social não verificável (regras de `referencia/compliance` do playbook). É aviso, não bloqueio.
+9. **Checkout, Pixel e ofertas nunca são copiados.** Links de pagamento e códigos de rastreamento do original são descartados na captura. As ofertas nascem vazias.
+10. **Trava de revisão.** Toda escrita manda a revisão do rascunho que leu; se alguém mexeu no Studio no meio, a escrita falha em vez de sobrescrever. É a mesma trava que o editor já usa.
+11. **Só documento válido.** Toda escrita passa pelo mesmo schema do editor. O MCP não grava rascunho quebrado.
+12. **Registro.** Cada chamada que escreve guarda quem (token), quando, qual ferramenta e qual quiz.
+13. **Página capturada é dado, não ordem.** Texto vindo do site copiado nunca é tratado como instrução para o Claude.
+14. **Limites.** Tamanho máximo por mídia, número máximo de etapas por chamada e limite de chamadas por minuto por token.
 
 ## Propostas, o que mudou e histórico
 
@@ -104,7 +110,7 @@ Ficam em `.claude/skills/` no repositório, para o Vitral e o Marcelo terem as m
 | `mapear-funil` | 2 | Tabela "tela do original → etapa/bloco do Anzol" e o relatório de fidelidade |
 | `localizar-funil` | 3 | Regras de tradução por idioma e glossário |
 | `montar-no-anzol` | 4 | Ordem das chamadas do MCP e validação no fim |
-| `conferir-clone` | 5 e 6 | Comparação visual e checklist de itens de referência |
+| `conferir-clone` | 5 e 6 | Comparação visual, avisos de compliance e checklist das etapas com `[IMG]`, `[TROCAR]` e `[SEM EQUIVALENTE]` |
 
 ## Ideias além do pedido
 
@@ -137,7 +143,7 @@ Cada frente roda numa sessão própria, com o modelo escolhido pelo tipo de trab
 2. MCP só de leitura + token pessoal. Já dá para os dois conectarem e consultarem.
 3. MCP de escrita: criar quiz novo em rascunho, com trava de revisão e registro.
 3b. Propostas e histórico: `diffDocuments`, as duas tabelas, e as telas de proposta e de histórico (depois do desenho aprovado). Só então o MCP passa a alterar quiz existente.
-4. Marca de "referência" na mídia e nos textos + trava de publicação. Mexe no schema (campo opcional) e nas regras de publicação.
+4. Trava de publicação para etapas com marcação (`[IMG]`, `[TROCAR]`, `[SEM EQUIVALENTE]`). Mexe só nas regras de publicação, sem campo novo no schema.
 5. Script de captura + skill `capturar-funil`.
 6. Mapeamento, localização e montagem + as skills. Piloto com um funil real, do Brasil para `es-419`.
 7. Tela "Comparar com a referência".
@@ -147,7 +153,7 @@ Os passos 2 a 4 e o passo 5 não dependem um do outro e podem andar ao mesmo tem
 ## Perguntas para o Marcelo
 
 1. O MCP pode morar dentro do app (`/api/mcp`) com token pessoal, ou prefere um serviço separado?
-2. Topa um campo opcional de "referência" em mídia e textos, com trava nas regras de publicação?
+2. Topa a trava de publicação para etapas com marcação no nome, e as imagens do original entrando no rascunho (o playbook as deixa só na pasta de referência)?
 3. Onde guardar as capturas: no nosso armazenamento de arquivos (R2) com uma tabela nova, ou só em arquivos fora do banco no começo?
 4. Topa as duas tabelas novas (propostas e histórico do rascunho)? Qual número de migração?
 5. Quem implementa o quê? Sugestão: Marcelo no schema e nas regras de publicação; Vitral no MCP, na captura e nas skills.

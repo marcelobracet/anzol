@@ -3,7 +3,7 @@
 <script>
 const T={
  inicio:{h:'Qual seu objetivo?',p:'Escolha uma opção.',o:[['Emagrecer','q_a'],['Ganhar massa','q_b']]},
- q_a:{h:'Quantos quilos quer perder?',o:[['5 kg','lead'],['10 kg','lead']]},
+ q_a:{h:'Quantos quilos quer perder?',img:true,o:[['5 kg','lead'],['10 kg','lead']]},
  q_b:{h:'Quantas vezes treina por semana?',o:[['2 vezes','lead'],['4 vezes','lead']]},
  lead:{h:'Onde enviamos seu resultado?',form:true,next:'resultado',btn:'Ver resultado'},
  resultado:{h:'Seu resultado está pronto',p:'Veja o plano ideal para você.',img:true,cta:['Quero agora','/checkout/oferta?aff=123&utm_source=x']}
@@ -11,7 +11,7 @@ const T={
 function ir(id){const t=T[id],a=document.getElementById('app');let h='<h1>'+t.h+'</h1>';if(t.p)h+='<p>'+t.p+'</p>';
  if(t.img)h+='<img src="foto.svg" width="200" height="120" alt=""><img src="carregando.gif" width="40" height="40" alt="">';
  (t.o||[]).forEach(([r,d])=>h+='<button class="opcao" data-d="'+d+'">'+r+'</button>');
- if(t.form)h+='<input name="nome" placeholder="Seu nome" required><input name="email" type="email" placeholder="Seu e-mail" required><button class="enviar" data-d="'+t.next+'">'+t.btn+'</button>';
+ if(t.form)h+='<input name="nome" placeholder="Seu nome" required><input name="email" type="email" placeholder="Seu e-mail" required><button class="enviar pulsa" data-d="'+t.next+'">'+t.btn+'</button>';
  if(t.cta)h+='<a class="btn pulsa" href="'+t.cta[1]+'">'+t.cta[0]+'</a>';
  a.innerHTML=h;a.querySelectorAll('button[data-d]').forEach(b=>b.onclick=()=>ir(b.dataset.d));}
 ir('inicio');

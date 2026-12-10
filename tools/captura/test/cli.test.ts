@@ -27,11 +27,11 @@ test("CLI termina com código 0 e grava captura.json válido (ramificado)", { ti
   const r = await rodar([`${srv.base}/ramificado/`, "--saida", dir], 90_000);
   assert.ok(!r.estourou, `CLI não terminou no tempo limite:\n${r.saida}`);
   assert.equal(r.codigo, 0, r.saida);
-  assert.match(r.saida, /telas: 5 \| arestas: 8/);
+  assert.match(r.saida, /telas: 4 \| arestas: 6/);
   const c = Captura.parse(JSON.parse(await readFile(join(dir, "captura.json"), "utf8")));
-  assert.equal(c.telas.length, 5);
-  assert.equal(c.grafo.arestas.length, 8);
-  assert.equal(c.grafo.nos.filter((n) => n.tipo === "checkout").length, 1);
+  assert.equal(c.telas.length, 4);
+  assert.equal(c.grafo.arestas.length, 6);
+  assert.equal(c.grafo.nos.filter((n) => n.tipo === "checkout").length, 0);
 });
 
 test("CLI sem argumentos sai com código 1 e mostra o uso", { timeout: 30_000 }, async () => {
