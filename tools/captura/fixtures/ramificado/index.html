@@ -1,0 +1,18 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Quiz ramificado</title><style>body{font-family:Georgia,serif;background:#fffaf0;color:#222;max-width:420px;margin:0 auto;padding:24px}h1{font-size:26px;color:#b5179e}button,a.btn{display:block;width:100%;margin:8px 0;padding:14px;background:#7209b7;color:#fff;border:0;border-radius:8px;font:600 16px Arial;text-align:center;text-decoration:none;cursor:pointer;transition:background .3s}.pulsa{animation:pulsar 1.5s infinite}@keyframes pulsar{50%{transform:scale(1.05)}}</style>
+<script src="/fbevents.js"></script><script>window.fbq&&fbq('init','1234567890')</script></head><body><div id="app"></div>
+<script>
+const T={
+ inicio:{h:'Qual seu objetivo?',p:'Escolha uma opção.',o:[['Emagrecer','q_a'],['Ganhar massa','q_b']]},
+ q_a:{h:'Quantos quilos quer perder?',o:[['5 kg','lead'],['10 kg','lead']]},
+ q_b:{h:'Quantas vezes treina por semana?',o:[['2 vezes','lead'],['4 vezes','lead']]},
+ lead:{h:'Onde enviamos seu resultado?',form:true,next:'resultado',btn:'Ver resultado'},
+ resultado:{h:'Seu resultado está pronto',p:'Veja o plano ideal para você.',img:true,cta:['Quero agora','/checkout/oferta?aff=123&utm_source=x']}
+};
+function ir(id){const t=T[id],a=document.getElementById('app');let h='<h1>'+t.h+'</h1>';if(t.p)h+='<p>'+t.p+'</p>';
+ if(t.img)h+='<img src="foto.svg" width="200" height="120" alt=""><img src="carregando.gif" width="40" height="40" alt="">';
+ (t.o||[]).forEach(([r,d])=>h+='<button class="opcao" data-d="'+d+'">'+r+'</button>');
+ if(t.form)h+='<input name="nome" placeholder="Seu nome" required><input name="email" type="email" placeholder="Seu e-mail" required><button class="enviar" data-d="'+t.next+'">'+t.btn+'</button>';
+ if(t.cta)h+='<a class="btn pulsa" href="'+t.cta[1]+'">'+t.cta[0]+'</a>';
+ a.innerHTML=h;a.querySelectorAll('button[data-d]').forEach(b=>b.onclick=()=>ir(b.dataset.d));}
+ir('inicio');
+</script></body></html>

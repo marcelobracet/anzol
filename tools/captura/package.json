@@ -1,0 +1,16 @@
+{
+  "name": "anzol-captura",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Passo 1 do plano docs/mcp-anzol.md: captura um funil de quiz em captura.json + arquivos + prints.",
+  "scripts": {
+    "navegador": "playwright-core install chromium",
+    "captura": "tsx src/cli.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "playwright-core": "^1.50.0", "zod": "^4.0.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "tsx": "^4.19.0", "typescript": "^5.6.0" },
+  "engines": { "node": ">=22" }
+}

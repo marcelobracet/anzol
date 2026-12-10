@@ -1,0 +1,130 @@
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { capturar } from "../src/capturar.ts";
+import { Captura } from "../src/esquema.ts";
+import { servir } from "./servidor.ts";
+import { acharEtapas, detectarDefinicao } from "../src/fonte.ts";
+import { limparJson, ehCheckout, limparUrl } from "../src/sanitizar.ts";
+import { classificar } from "../src/midias.ts";
+
+let srv: Awaited<ReturnType<typeof servir>>;
+before(async () => { srv = await servir(); });
+after(async () => { await srv.fechar(); });
+const pasta = () => mkdtemp(join(tmpdir(), "captura-"));
+const texto = async (dir: string) => readFile(join(dir, "captura.json"), "utf8");
+
+describe("unidades", () => {
+  test("sanitização", () => {
+    assert.ok(ehCheckout("https://pay.hotmart.com/X"));
+    assert.ok(ehCheckout("https://loja.com/checkout/abc"));
+    assert.ok(!ehCheckout("https://loja.com/quiz"));
+    assert.equal(limparUrl("https://a.com/i.png?aff=1&utm_source=x&w=2"), "https://a.com/i.png?w=2");
+    const { value, removidos } = limparJson({ pixelId: "1", cta: "https://pay.kiwify.com.br/a", img: "https://a.com/i.png?aff=9" }) as { value: Record<string, unknown>; removidos: string[] };
+    assert.deepEqual(value, { cta: null, img: "https://a.com/i.png" });
+    assert.equal(removidos.length, 2);
+  });
+  test("definição: __NEXT_DATA__ e ruído", () => {
+    const passos = [1, 2, 3].map((i) => ({ type: "q", title: `P${i}`, options: [] }));
+    const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { steps: passos } })}</script>`;
+    const d = detectarDefinicao([{ url: "x", body: '{"a":1}' }], html, "http://p");
+    assert.equal(d?.tipo, "next-data");
+    assert.equal(d?.etapas, 3);
+    assert.equal(acharEtapas({ a: 1 }), null);
+  });
+  test("classificação de mídia", () => {
+    assert.equal(classificar("https://a/b.gif?x=1"), "gif");
+    assert.equal(classificar("https://a/x.lottie"), "lottie");
+    assert.equal(classificar("https://a/x.woff2"), "fonte");
+    assert.equal(classificar("https://a/x.html"), null);
+  });
+});
+
+describe("navegador real contra fixtures", { timeout: 120_000 }, () => {
+  test("funil ramificado gera o grafo correto", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/ramificado/`, saida: dir });
+    Captura.parse(JSON.parse(await texto(dir))); // válido pelo esquema
+    assert.equal(r.telas.length, 5);
+    const rot = (id: string) => r.telas.find((t) => t.id === id)!.textos[0];
+    const porTitulo = (t: string) => r.telas.find((x) => x.textos[0] === t)!.id;
+    const inicio = porTitulo("Qual seu objetivo?");
+    const qa = porTitulo("Quantos quilos quer perder?");
+    const qb = porTitulo("Quantas vezes treina por semana?");
+    const lead = porTitulo("Onde enviamos seu resultado?");
+    const fim = porTitulo("Seu resultado está pronto");
+    assert.equal(r.grafo.inicio, inicio);
+    const checkout = r.grafo.nos.find((n) => n.tipo === "checkout")!;
+    assert.ok(checkout.id.startsWith("checkout:127.0.0.1"));
+    const arestas = r.grafo.arestas.map((a) => `${rot(a.de) ?? a.de}|${a.rotulo}|${a.para === checkout.id ? "CHECKOUT" : rot(a.para)}|${a.acao}`).sort();
+    assert.deepEqual(arestas, [
+      "Onde enviamos seu resultado?|Ver resultado|Seu resultado está pronto|formulario",
+      "Qual seu objetivo?|Emagrecer|Quantos quilos quer perder?|opcao",
+      "Qual seu objetivo?|Ganhar massa|Quantas vezes treina por semana?|opcao",
+      "Quantas vezes treina por semana?|2 vezes|Onde enviamos seu resultado?|opcao",
+      "Quantas vezes treina por semana?|4 vezes|Onde enviamos seu resultado?|opcao",
+      "Quantos quilos quer perder?|10 kg|Onde enviamos seu resultado?|opcao",
+      "Quantos quilos quer perder?|5 kg|Onde enviamos seu resultado?|opcao",
+      "Seu resultado está pronto|Quero agora|CHECKOUT|continuar",
+    ].sort());
+    assert.ok([qa, qb, lead, fim].every(Boolean));
+    assert.equal(r.idioma.detectado, "pt-BR");
+    assert.ok(r.telas.every((t) => t.print && t.cores.length > 0 && t.fontes.length > 0));
+    // animação CSS e campos do formulário
+    assert.ok(r.telas.find((t) => t.id === fim)!.animacoes.some((a) => a.tipo === "css-animation" && a.nome === "pulsar" && a.duracaoMs === 1500));
+    assert.deepEqual(r.telas.find((t) => t.id === lead)!.campos.map((c) => c.nome), ["nome", "email"]);
+    // mídias baixadas com nome pelo hash
+    const gif = r.midias.find((m) => m.tipo === "gif")!;
+    assert.match(gif.arquivo!, /^arquivos\/[0-9a-f]{16}\.gif$/);
+    assert.ok(r.midias.some((m) => m.tipo === "imagem" && m.largura === 200 && m.altura === 120));
+    assert.ok((await readdir(join(dir, "arquivos"))).length >= 2);
+    assert.ok((await stat(join(dir, r.telas[0].print!))).size > 1000);
+  });
+
+  test("não grava checkout, afiliado nem rastreamento e não entra no checkout", async () => {
+    const dir = await pasta();
+    srv.pedidos.length = 0;
+    await capturar({ url: `${srv.base}/ramificado/`, saida: dir });
+    const t = await texto(dir);
+    for (const proibido of ["aff=123", "aff=999", "/checkout/oferta", "1234567890", "fbevents", "utm_source"]) assert.ok(!t.includes(proibido), `vazou: ${proibido}`);
+    assert.ok(!srv.pedidos.some((p) => p.startsWith("/checkout")), "o navegador abriu o checkout");
+    assert.ok(!srv.pedidos.includes("/fbevents.js"), "o script de rastreamento foi carregado");
+  });
+
+  test("funil linear (várias páginas)", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/linear/`, saida: dir });
+    assert.equal(r.telas.length, 3);
+    assert.equal(r.grafo.arestas.length, 3);
+    assert.deepEqual(r.grafo.arestas.map((a) => a.acao), ["continuar", "continuar", "continuar"]);
+    assert.equal(r.grafo.nos.filter((n) => n.tipo === "checkout").length, 1);
+  });
+
+  test("definição em JSON vira fonte principal, sanitizada", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/json/`, saida: dir });
+    assert.equal(r.fonte?.tipo, "json-da-rede");
+    assert.equal(r.fonte?.etapas, 3);
+    assert.equal(r.idioma.detectado, "es");
+    const def = await readFile(join(dir, "fonte", "definicao.json"), "utf8");
+    assert.ok(def.includes("Qual sua idade?"));
+    for (const proibido of ["hotmart", "9876543210", "aff=77"]) assert.ok(!def.includes(proibido), `vazou: ${proibido}`);
+    assert.equal(r.telas.length, 3);
+  });
+
+  test("respeita --max-telas e avisa", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/ramificado/`, saida: dir, maxTelas: 2 });
+    assert.equal(r.telas.length, 2);
+    assert.ok(r.avisos.some((a) => a.includes("--max-telas")));
+  });
+
+  test("limite de tamanho por arquivo", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/ramificado/`, saida: dir, maxArquivoMb: 0.00001 });
+    assert.ok(r.midias.every((m) => m.arquivo === null));
+    assert.ok(r.avisos.some((a) => a.includes("maior que o limite")));
+  });
+});
