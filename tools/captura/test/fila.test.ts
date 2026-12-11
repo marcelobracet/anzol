@@ -105,13 +105,13 @@ describe("worker com navegador real contra fixtures", { timeout: 180_000 }, () =
       assert.equal(l.tentativas, 1);
     }
     const ramificado = repo.obter(ids[0]);
-    assert.equal(ramificado.contagens.telas, 5);
+    assert.equal(ramificado.contagens.telas, 4); // para no formulário de dados pessoais
     const telas = repo.telas(ids[0]);
-    assert.deepEqual(telas.map((t) => t.ordem), [0, 1, 2, 3, 4]);
+    assert.deepEqual(telas.map((t) => t.ordem), [0, 1, 2, 3]);
     assert.equal(telas[0].tela.dados.textos[0], "Qual seu objetivo?"); // a inicial é a primeira
     assert.ok(telas.every((t) => t.tela.printUrl?.endsWith(".png")));
     const json = JSON.parse(await readFile(ramificado.contagens.capturaJson as string, "utf8"));
-    assert.equal(json.telas.length, 5);
+    assert.equal(json.telas.length, 4);
     assert.deepEqual(telas.map((t) => t.tela.dados.id), json.telas.map((t: { id: string }) => t.id));
     assert.deepEqual(ramificado.resultado, json); // o app lê daqui, não do disco
   });
