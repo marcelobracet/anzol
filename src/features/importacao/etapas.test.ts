@@ -60,7 +60,7 @@ describe("regras tela → etapa", () => {
   it("tela longa vira blocos com lista em linha do tempo", () => {
     const etapa = mapear1(
       tela("a", {
-        textos: ["Seu plano está pronto", "Veja o que vem por aí:", "✓ Semana 1: ajuste da rotina", "✓ Semana 2: alimentação", "✓ Semana 3: resultados"],
+        textos: ["Como funciona o método", "Veja o que vem por aí:", "✓ Semana 1: ajuste da rotina", "✓ Semana 2: alimentação", "✓ Semana 3: resultados"],
         clicaveis: [botao("Ver meu plano")],
       }),
     );

@@ -4,7 +4,7 @@ import { QuizDocument, SCHEMA_VERSION } from "@/features/quiz/document/schema";
 import type { Captura, Tela } from "./captura";
 import { linearizar, type Posicao } from "./linearizar";
 import { montarTema } from "./tema";
-import { cortar, etapaDaTela, limpar, type Contexto } from "./etapas";
+import { cortar, etapaDaTela, limpar, midiasDaTela, type Contexto, type MidiaAnzol } from "./etapas";
 
 // Captura (grafo de telas) → rascunho de QuizDocument (lista de etapas).
 // Tudo que não tem equivalente exato vai marcado no nome da etapa ([IMG], [TROCAR], [SEM EQUIVALENTE]),
@@ -20,6 +20,13 @@ export type ItemRelatorio = {
   marcacoes: string[];
 };
 export type Mapeamento = { documento: QuizDocument; relatorio: ItemRelatorio[]; avisos: string[] };
+// midias: imagens já enviadas ao Cloudinary, pela URL da captura. Sem elas o rascunho sai sem imagem,
+// só com a marcação [IMG] dizendo qual imagem falta.
+export type OpcoesMapeamento = { midias?: Map<string, MidiaAnzol> };
+
+type StepBruto = Record<string, unknown> & { id: string; type: Step["type"]; title?: string };
+type StepMontado = StepBruto & { name: string; hidden: boolean };
+const TIPOS_COM_MIDIA = new Set<Step["type"]>(["info", "question", "loading"]);
 
 const MAX_ETAPAS = 60;
 const MAX_NOME = 80;
@@ -54,7 +61,57 @@ function montarNome(base: string, marcas: string[]): string {
   return espaco >= 4 ? `${cortar(base, espaco)} ${sufixo}` : cortar(sufixo, MAX_NOME);
 }
 
-export function mapearCaptura(captura: Captura): Mapeamento {
+const normalizar = (texto: string) =>
+  limpar(texto.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ""))
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+// Resultados que só aparecem num ramo viram variantes de um único resultado: a opção que leva ao ramo
+// ganha uma tag, e a variante aparece para quem escolheu essa opção. Assim o resultado deixa de ser
+// "sem equivalente" e não precisa ficar oculto.
+function juntarResultados(steps: StepMontado[], relatorio: ItemRelatorio[], ramos: Map<string, string | null>, avisos: string[]) {
+  const resultados = steps.filter((s) => s.type === "result");
+  const deRamo = resultados.filter((s) => ramos.get(s.id));
+  if (deRamo.length < 2 && !(deRamo.length === 1 && resultados.length > 1)) return steps;
+
+  const base = resultados.find((s) => !ramos.get(s.id)) ?? deRamo[0];
+  const variantes = deRamo.filter((s) => s !== base).slice(0, 10);
+  const opcoesPorRotulo = new Map<string, Record<string, unknown> & { tags: string[] }>();
+  for (const s of steps) {
+    if (s.type !== "question") continue;
+    for (const o of s.options as (Record<string, unknown> & { label: string; tags: string[] })[]) {
+      opcoesPorRotulo.set(normalizar(o.label), o);
+    }
+  }
+
+  const fundidas = new Set<string>();
+  base.variants = variantes.flatMap((v) => {
+    const rotulo = ramos.get(v.id)!;
+    const opcao = opcoesPorRotulo.get(normalizar(rotulo));
+    if (!opcao) {
+      avisos.push(`Resultado do ramo "${rotulo}" ficou separado: nenhuma opção tem esse texto`);
+      return [];
+    }
+    const tag = slug(rotulo).slice(0, 40) || "ramo";
+    if (!opcao.tags.includes(tag) && opcao.tags.length < 5) opcao.tags.push(tag);
+    fundidas.add(v.id);
+    return [{ id: newId(), when: { type: "tag", tag, minCount: 1 }, ...(v.fallback as Record<string, unknown>) }];
+  });
+  if (!fundidas.size) return steps;
+
+  // Se a base também era de um ramo, ela vira o resultado de quem não caiu em nenhuma variante.
+  base.hidden = false;
+  base.name = base.name.replace(/\s*\[SEM EQUIVALENTE: ramo de "[^"]*"\]/, "") || "Resultado";
+  const itemBase = relatorio.find((r) => r.stepId === base.id)!;
+  itemBase.marcacoes = itemBase.marcacoes.filter((m) => !m.startsWith("[SEM EQUIVALENTE: ramo"));
+  itemBase.situacao = itemBase.marcacoes.some((m) => m.startsWith("[SEM EQUIVALENTE")) ? "sem_suporte" : itemBase.marcacoes.length ? "adaptada" : "igual";
+  itemBase.motivo = `Resultado com ${fundidas.size} variante(s) por tag`;
+  for (let i = relatorio.length - 1; i >= 0; i--) if (fundidas.has(relatorio[i].stepId)) relatorio.splice(i, 1);
+  return steps.filter((s) => !fundidas.has(s.id));
+}
+
+export function mapearCaptura(captura: Captura, opcoes: OpcoesMapeamento = {}): Mapeamento {
   if (!captura.telas.length) throw new Error("Captura sem telas: nada para mapear");
   const avisos = [...captura.avisos];
   const { ordem, avisos: avisosOrdem } = linearizar(captura);
@@ -62,7 +119,9 @@ export function mapearCaptura(captura: Captura): Mapeamento {
 
   const saidas = new Map<string, Captura["grafo"]["arestas"]>();
   for (const a of captura.grafo.arestas) saidas.set(a.de, [...(saidas.get(a.de) ?? []), a]);
-  const ctx: Contexto = { captura, saidas, avisos };
+  const checkouts = new Set(captura.grafo.nos.filter((n) => n.tipo === "checkout").map((n) => n.id));
+  const ctx: Contexto = { captura, saidas, checkouts, midias: opcoes.midias ?? new Map(), avisos };
+  const ramos = new Map<string, string | null>();
   const telas = new Map(captura.telas.map((t) => [t.id, t]));
 
   let posicoes: Posicao[] = ordem;
@@ -78,14 +137,18 @@ export function mapearCaptura(captura: Captura): Mapeamento {
     const textos = tela.textos.map(limpar).filter(Boolean);
     const titulo = cortar(textos[0] ?? (limpar(tela.titulo) || `Etapa ${indice + 1}`));
     const resultado = etapaDaTela({ tela, textos, titulo, indice, ctx });
-    const step = { id: newId(), ...resultado.step } as Record<string, unknown> & { id: string; type: Step["type"]; title?: string };
+    const step = { id: newId(), ...resultado.step } as StepBruto;
+    const [midia] = midiasDaTela(tela, ctx);
+    if (midia && TIPOS_COM_MIDIA.has(step.type) && !step.media) step.media = midia;
+    if (midia && step.type === "result") (step.fallback as Record<string, unknown>).media = midia;
     const marcas = [...marcacoesDeMidia(tela, ctx, indice), ...resultado.marcas];
     const motivos = [resultado.motivo];
     if (pos.ramo !== null) {
       marcas.push(`[SEM EQUIVALENTE: ramo de "${cortar(pos.ramo || "outra resposta", 30)}"]`);
       motivos.push("Só aparece em parte dos caminhos");
     }
-    const completa = { ...step, name: montarNome(limpar(tela.titulo) || step.title || titulo, marcas), hidden: pos.ramo !== null };
+    ramos.set(step.id, pos.ramo);
+    const completa: StepMontado = { ...step, name: montarNome(limpar(tela.titulo) || step.title || titulo, marcas), hidden: pos.ramo !== null };
     relatorio.push({
       stepId: step.id,
       telaId: tela.id,
@@ -97,6 +160,7 @@ export function mapearCaptura(captura: Captura): Mapeamento {
     return [completa];
   });
 
-  const documento = QuizDocument.parse({ schemaVersion: SCHEMA_VERSION, theme: montarTema(captura, avisos), steps });
+  const finais = juntarResultados(steps, relatorio, ramos, avisos);
+  const documento = QuizDocument.parse({ schemaVersion: SCHEMA_VERSION, theme: montarTema(captura, avisos), steps: finais });
   return { documento, relatorio, avisos };
 }

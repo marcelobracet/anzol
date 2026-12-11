@@ -1,11 +1,21 @@
 import { newId } from "@/features/steps/shared/primitives";
 import type { Block } from "@/features/steps/blocks/schema";
+import type { AnimatedMedia, ImageMedia } from "@/features/steps/shared/primitives";
+import type { z } from "zod";
 import type { Captura, Tela } from "./captura";
 
 // Regras tela → etapa, testadas em ordem: a primeira que reconhece a tela decide o tipo.
 // Para acrescentar um tipo, crie uma regra e coloque na lista REGRAS na posição certa.
 
-export type Contexto = { captura: Captura; saidas: Map<string, Captura["grafo"]["arestas"]>; avisos: string[] };
+// Imagem da captura já enviada ao Cloudinary, indexada pela URL original (ver subir-midias.ts).
+export type MidiaAnzol = z.infer<typeof ImageMedia> | z.infer<typeof AnimatedMedia>;
+export type Contexto = {
+  captura: Captura;
+  saidas: Map<string, Captura["grafo"]["arestas"]>;
+  checkouts: Set<string>;
+  midias: Map<string, MidiaAnzol>;
+  avisos: string[];
+};
 export type Entrada = { tela: Tela; textos: string[]; titulo: string; indice: number; ctx: Contexto };
 // Sem id e sem name: quem monta o nome e o id é o mapear.ts.
 export type Resultado = { step: Record<string, unknown> & { type: string; title?: string }; marcas: string[]; motivo: string };
@@ -27,6 +37,7 @@ const DEPOIMENTO = /^["“”«].{20,}["“”»]$/;
 const AUTOR = /^[-—–]\s*\S/;
 const MARCADOR_LISTA = /^([✓✔✅☑•▪◦*-]|\d+[.)])\s+/;
 const EMOJI_INICIAL = /^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)\s*/u;
+const RESULTADO = /seu resultado|resultado d[oa]|seu perfil|seu plano|seu diagn[oó]stico|your result|your plan|your profile|tu resultado/i;
 const CAMPO_DATA = /\b(dia|day|d[ií]a|m[eê]s|month|mes|ano|year|a[ñn]o)\b|nascimento|birth/i;
 
 const FAIXAS: [RegExp, string[]][] = [
@@ -35,6 +46,15 @@ const FAIXAS: [RegExp, string[]][] = [
   [/idade|age|anos\b/i, ["18–24", "25–34", "35–44", "45–54", "55+"]],
 ];
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+// Imagens da tela que já estão no Cloudinary, na ordem da captura.
+export function midiasDaTela(tela: Tela, ctx: Contexto): MidiaAnzol[] {
+  const urls = [...tela.midias, ...ctx.captura.midias.filter((m) => m.telas.includes(tela.id)).map((m) => m.url)];
+  return [...new Set(urls)].flatMap((url) => {
+    const midia = ctx.midias.get(url);
+    return midia ? [midia] : [];
+  });
+}
 
 const textoDoCampo = (c: Tela["campos"][number]) => `${c.tipo} ${c.nome} ${c.placeholder}`;
 const opcao = (label: string) => ({ id: newId(), label, score: 0, tags: [] as string[] });
@@ -183,6 +203,46 @@ const unica: Regra = (e) => {
   };
 };
 
+// Resultado: a tela que leva ao checkout ou que fala em "seu resultado/perfil/plano".
+// Resultados de ramos diferentes viram variantes por tag no mapear.ts (juntarResultados).
+const resultado: Regra = (e) => {
+  const saidas = e.ctx.saidas.get(e.tela.id) ?? [];
+  const levaAoCheckout = saidas.some((a) => e.ctx.checkouts.has(a.para));
+  // "Descubra seu perfil" na abertura não é resultado: pelo texto, só conta a tela que não leva a outra tela.
+  const fimDoFunil = saidas.every((a) => e.ctx.checkouts.has(a.para));
+  if (!levaAoCheckout && !(fimDoFunil && RESULTADO.test(e.textos.slice(0, 2).join(" ")))) return null;
+  const botao = rotuloBotao(e.tela) ?? e.tela.clicaveis.find((c) => c.destino === "checkout")?.rotulo;
+  const corpo = e.textos.slice(1).filter((t) => t !== botao).join("\n\n");
+  return {
+    step: {
+      type: "result",
+      variants: [],
+      fallback: { title: e.titulo, ...(corpo ? { body: cortar(corpo, 5000) } : {}) },
+      ctaLabel: cortar(limpar(botao ?? "") || "Continuar", 60),
+    },
+    marcas: [],
+    motivo: "Tela de resultado",
+  };
+};
+
+// Prova social com fotos: só quando as imagens já estão no Cloudinary. Sem elas, cai em informação [TROCAR].
+const provaSocial: Regra = (e) => {
+  const imagens = midiasDaTela(e.tela, e.ctx).filter((m) => m.kind === "image");
+  if (imagens.length < 2 || !PROVA_SOCIAL.test(e.textos.join(" "))) return null;
+  return {
+    step: {
+      type: "socialProof",
+      ...(e.textos[0] ? { title: e.titulo } : {}),
+      layout: "carousel",
+      // consentConfirmed false: a publicação exige confirmar o consentimento de cada foto.
+      items: imagens.slice(0, 10).map((image) => ({ id: newId(), image, consentConfirmed: false })),
+      ctaLabel: rotuloBotao(e.tela) ?? "Continuar",
+    },
+    marcas: ["[TROCAR]"],
+    motivo: "Prova social com fotos",
+  };
+};
+
 // Depoimentos em texto viram blocos de citação, marcados: depoimento tem que ser nosso.
 const depoimentos: Regra = (e) => {
   const blocos: Block[] = [];
@@ -243,8 +303,8 @@ const informacao: Regra = (e) => {
 };
 
 // A ordem importa: formulário antes de data (um formulário pode pedir nascimento junto com e-mail),
-// carregamento antes das perguntas, e informação por último, porque sempre reconhece a tela.
-const REGRAS: Regra[] = [formulario, data, numero, carregando, multipla, unica, depoimentos, longa, informacao];
+// carregamento antes das perguntas, resultado antes das telas de texto, e informação por último, porque sempre reconhece a tela.
+const REGRAS: Regra[] = [formulario, data, numero, carregando, multipla, unica, resultado, provaSocial, depoimentos, longa, informacao];
 
 export function etapaDaTela(e: Entrada): Resultado {
   for (const regra of REGRAS) {
