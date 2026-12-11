@@ -56,7 +56,14 @@ const EXTRATOR = `(function (a) {
     if (/^(BODY|H1|H2|H3|P|BUTTON|A|LABEL|INPUT)$/.test(e.tagName))
       estilos.push({ cor: cs.color, fundo: cs.backgroundColor, familia: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim() });
   });
-  return { titulo: document.title, lang: document.documentElement.lang || null, textos: textos, clicaveis: clicaveis, campos: campos, midias: midias, animacoes: animacoes, estilos: estilos };
+  // O título da aba costuma ser o mesmo em todas as telas; o primeiro cabeçalho visível diz qual é a tela.
+  var cab = '';
+  ['h1', 'h2', '[role="heading"]', 'h3'].some(function (s) {
+    var l = document.querySelectorAll(s);
+    for (var i = 0; i < l.length; i++) { if (vis(l[i]) && rot(l[i])) { cab = rot(l[i]); return true; } }
+    return false;
+  });
+  return { titulo: (cab || document.title).slice(0, 200), lang: document.documentElement.lang || null, textos: textos, clicaveis: clicaveis, campos: campos, midias: midias, animacoes: animacoes, estilos: estilos };
 })`;
 
 export async function extrair(page: Page): Promise<Extracao> {

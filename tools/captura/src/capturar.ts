@@ -20,6 +20,8 @@ export interface Opcoes {
   aoCapturarTela?: (tela: Tela, indice: number) => Promise<void>;
   /** Cancela a captura: checado entre telas e entre ações; o navegador é fechado. */
   sinal?: AbortSignal;
+  /** Quanto esperar uma tela de transição sem botões ("Analisando suas respostas...") passar. */
+  esperaTransicaoMs?: number;
 }
 
 export class CapturaCancelada extends Error {
@@ -59,6 +61,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
   const maxTelas = o.maxTelas ?? 40;
   const maxCaminhos = o.maxCaminhos ?? 200;
   const maxArquivoMb = o.maxArquivoMb ?? 10;
+  const esperaTransicaoMs = o.esperaTransicaoMs ?? 10_000;
   const viewport = { largura: 390, altura: 844 };
   const avisos: string[] = [];
   const checkouts = new Set<string>();
@@ -104,11 +107,42 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       } catch { /* resposta sem corpo (redirecionamento, abortada) */ }
     });
 
-    const abrirInicio = async () => { await page.goto(o.url, { waitUntil: "domcontentloaded" }); await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {}); };
+    const carregar = async () => { await page.goto(o.url, { waitUntil: "domcontentloaded" }); await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {}); };
     const estadoAtual = async (): Promise<Estado> => { const e = await extrair(page); return { ...e, id: assinatura(e) }; };
+    /**
+     * A tela só conta quando duas leituras seguidas batem (a animação de entrada terminou) e ela tem
+     * o que clicar ou preencher. Tela de transição sem botões é esperada até `esperaTransicaoMs`.
+     */
+    const aguardarEstavel = async (atual: Estado, limite: number): Promise<Estado> => {
+      // Compara só botões e campos: um cronômetro na tela muda o texto a cada segundo e nunca "estabilizaria".
+      const chave = (e: Estado) => e.clicaveis.map((c) => c.rotulo).join("¦") + "##" + e.campos.map((c) => c.nome + c.tipo).join("¦");
+      let anterior: string | null = null;
+      while (Date.now() < limite) {
+        const interativa = atual.clicaveis.length > 0 || atual.campos.length > 0;
+        if (interativa && chave(atual) === anterior) return atual;
+        anterior = chave(atual);
+        await page.waitForTimeout(250);
+        atual = await estadoAtual();
+      }
+      return atual;
+    };
+    /**
+     * Abre o funil do zero. Muitos quizzes guardam o progresso em cookie ou localStorage e, sem limpar,
+     * a segunda visita retoma da última pergunta em vez de começar do início.
+     */
+    const abrirInicio = async (): Promise<Estado> => {
+      await ctx.clearCookies();
+      await carregar();
+      const tinhaProgresso = await page.evaluate(() => {
+        const n = localStorage.length + sessionStorage.length;
+        localStorage.clear(); sessionStorage.clear();
+        return n > 0;
+      }).catch(() => false);
+      if (tinhaProgresso) { await ctx.clearCookies(); await carregar(); }
+      return aguardarEstavel(await estadoAtual(), Date.now() + esperaTransicaoMs);
+    };
 
-    await abrirInicio();
-    const inicio = await estadoAtual();
+    const inicio = await abrirInicio();
 
     // 1. Definição do funil (fonte principal quando existe)
     let fonte: Captura["fonte"] = null;
@@ -180,17 +214,16 @@ export async function capturar(o: Opcoes): Promise<Captura> {
     };
     const aguardarMudanca = async (antes: string, urlAntes: string): Promise<Estado> => {
       await page.waitForLoadState("domcontentloaded").catch(() => {});
-      const limite = Date.now() + 2000;
+      const comeco = Date.now();
       let atual = await estadoAtual();
-      while (atual.id === antes && page.url() === urlAntes && !checkoutNaAcao && Date.now() < limite) {
+      while (atual.id === antes && page.url() === urlAntes && !checkoutNaAcao && Date.now() < comeco + 2000) {
         await page.waitForTimeout(100); atual = await estadoAtual();
       }
-      await page.waitForTimeout(150);
-      return estadoAtual();
+      if (checkoutNaAcao) return atual;
+      return aguardarEstavel(atual, comeco + esperaTransicaoMs);
     };
     const reproduzir = async (caminho: Acao[]): Promise<Estado> => {
-      await abrirInicio();
-      let e = await estadoAtual();
+      let e = await abrirInicio();
       for (const a of caminho) {
         const urlAntes = page.url();
         await executar(a, e);

@@ -1,0 +1,16 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Quiz com progresso salvo</title><style>body{font-family:Arial,sans-serif;background:#fff;color:#222;max-width:420px;margin:0 auto;padding:24px}button,a.btn{display:block;width:100%;margin:8px 0;padding:14px;background:#0a7;color:#fff;border:0;border-radius:8px;text-align:center;text-decoration:none}</style></head><body><div id="app"></div>
+<script>
+// Como muitos quizzes reais: o título da aba nunca muda, o progresso fica no localStorage e,
+// entre uma pergunta e outra, aparece uma tela de transição sem botões.
+const T={
+ inicio:{h:'Qual sua idade?',o:[['18 a 29','sono'],['30 a 45','sono']]},
+ sono:{h:'Como você dorme?',o:[['Bem','fim'],['Mal','fim']]},
+ fim:{h:'Seu plano está pronto',cta:['Ver meu plano','/checkout/plano']}
+};
+function mostrar(id){const t=T[id],a=document.getElementById('app');localStorage.setItem('passo',id);let h='<h1>'+t.h+'</h1>';
+ (t.o||[]).forEach(([r,d])=>h+='<button data-d="'+d+'">'+r+'</button>');
+ if(t.cta)h+='<a class="btn" href="'+t.cta[1]+'">'+t.cta[0]+'</a>';
+ a.innerHTML=h;a.querySelectorAll('button[data-d]').forEach(b=>b.onclick=()=>ir(b.dataset.d));}
+function ir(id){document.getElementById('app').innerHTML='<p>Analisando suas respostas...</p>';setTimeout(()=>mostrar(id),1200);}
+mostrar(localStorage.getItem('passo')||'inicio');
+</script></body></html>
