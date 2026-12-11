@@ -38,8 +38,13 @@ class ErroAoCapturarTela extends Error {
 interface Acao { tipo: "opcao" | "continuar" | "formulario"; indice: number; rotulo: string }
 type Estado = Extracao & { id: string };
 
+/**
+ * Imagens entram na assinatura: em testes de figura ("Which tile completes the pattern?") duas perguntas
+ * seguidas têm o mesmo texto e os mesmos botões A–F e só as imagens mudam.
+ */
+const imagens = (e: Extracao) => [...new Set(e.midias.filter((m) => m.dica !== "fundo").map((m) => m.url))].sort().join("¦");
 const assinatura = (e: Extracao) =>
-  createHash("sha1").update([e.textos.join("¦"), e.clicaveis.map((c) => c.rotulo).join("¦"), e.campos.map((c) => c.nome + c.tipo).join("¦")].join("##")).digest("hex").slice(0, 12);
+  createHash("sha1").update([e.textos.join("¦"), e.clicaveis.map((c) => c.rotulo).join("¦"), e.campos.map((c) => c.nome + c.tipo).join("¦"), imagens(e)].join("##")).digest("hex").slice(0, 12);
 
 function hex(rgb: string): string | null {
   const m = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
@@ -118,7 +123,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
      */
     const aguardarEstavel = async (atual: Estado, limite: number): Promise<Estado> => {
       // Compara só botões e campos: um cronômetro na tela muda o texto a cada segundo e nunca "estabilizaria".
-      const chave = (e: Estado) => e.clicaveis.map((c) => c.rotulo).join("¦") + "##" + e.campos.map((c) => c.nome + c.tipo).join("¦");
+      const chave = (e: Estado) => e.clicaveis.map((c) => c.rotulo).join("¦") + "##" + e.campos.map((c) => c.nome + c.tipo).join("¦") + "##" + imagens(e);
       let anterior: string | null = null;
       while (Date.now() < limite) {
         const interativa = atual.clicaveis.length > 0 || atual.campos.length > 0;

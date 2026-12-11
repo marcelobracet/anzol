@@ -1,0 +1,15 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Teste de figuras</title><style>body{font-family:Arial,sans-serif;background:#fff;color:#222;max-width:420px;margin:0 auto;padding:24px}img{display:block;width:120px;height:120px;margin:12px auto}button,a.btn{display:block;width:100%;margin:8px 0;padding:14px;background:#0a7;color:#fff;border:0;border-radius:8px;text-align:center;text-decoration:none}</style></head><body><div id="app"></div>
+<script>
+// Como os testes de figura reais: duas perguntas seguidas com o mesmo texto e os mesmos botões A–C.
+// Só a imagem da pergunta muda.
+const T={
+ p1:{h:'Qual figura completa o padrão?',img:'q1.svg',d:'p2'},
+ p2:{h:'Qual figura completa o padrão?',img:'q2.svg',d:'fim'},
+ fim:{h:'Seu resultado está pronto',cta:['Ver resultado','/checkout/resultado']}
+};
+function mostrar(id){const t=T[id],a=document.getElementById('app');let h='<h1>'+t.h+'</h1>';
+ if(t.img){h+='<img src="'+t.img+'" alt="">';['A','B','C'].forEach(r=>h+='<button>'+r+'</button>');}
+ if(t.cta)h+='<a class="btn" href="'+t.cta[1]+'">'+t.cta[0]+'</a>';
+ a.innerHTML=h;a.querySelectorAll('button').forEach(b=>b.onclick=()=>mostrar(t.d));}
+mostrar('p1');
+</script></body></html>
