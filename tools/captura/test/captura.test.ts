@@ -92,6 +92,16 @@ describe("navegador real contra fixtures", { timeout: 120_000 }, () => {
     assert.ok(!t.includes("Seu resultado está pronto"), "passou do formulário de dados pessoais");
   });
 
+  test("progresso salvo, título repetido e tela de transição", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/progresso/`, saida: dir });
+    // cada caminho recomeça do zero, então as duas respostas da primeira pergunta são percorridas
+    assert.deepEqual(r.telas.map((t) => t.titulo).sort(), ["Como você dorme?", "Qual sua idade?", "Seu plano está pronto"]);
+    assert.ok(!r.telas.some((t) => t.textos.includes("Analisando suas respostas...")), "a tela de transição virou etapa");
+    assert.equal(r.grafo.arestas.filter((a) => !a.para.startsWith("checkout:")).length, 4);
+    assert.ok(!r.avisos.some((a) => a.includes("conteúdo diferente") || a.includes("Não consegui voltar")), r.avisos.join("\n"));
+  });
+
   test("funil linear (várias páginas)", async () => {
     const dir = await pasta();
     const r = await capturar({ url: `${srv.base}/linear/`, saida: dir });
