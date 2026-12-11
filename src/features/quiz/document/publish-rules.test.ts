@@ -85,5 +85,36 @@ describe("validateForPublish", () => {
     input.steps.push({ id: "info_end", type: "info", name: "Fim", title: "Fim", ctaLabel: "Ok" } as unknown as (typeof input.steps)[number]);
     expect(validateForPublish(QuizDocument.parse(input))).toEqual([]);
   });
-});
 
+  describe("marcações do playbook", () => {
+    const rename = (index: number, name: string) => build((d) => {
+      d.steps[index].name = name;
+    });
+
+    it("bloqueia etapa com [IMG: ...], [TROCAR] ou [SEM EQUIVALENTE: ...] no nome", () => {
+      for (const marker of ["[IMG: 03-mulher-sorrindo]", "[TROCAR]", "[SEM EQUIVALENTE: lottie]"]) {
+        expect(validateForPublish(rename(0, `${marker} Idade`), NOW)).toContainEqual({
+          code: "playbook-marker",
+          stepId: "q_age",
+          message: `Etapa ainda marcada: ${marker}`,
+        });
+      }
+    });
+
+    it("não diferencia maiúsculas", () => {
+      expect(codes(rename(0, "[trocar] Idade"))).toContain("playbook-marker");
+    });
+
+    it("vale também para etapa oculta", () => {
+      const doc = build((d) => {
+        d.steps[0].name = "[SEM EQUIVALENTE: ramo de \"Sim\"] Idade";
+        (d.steps[0] as { hidden?: boolean }).hidden = true;
+      });
+      expect(codes(doc)).toContain("playbook-marker");
+    });
+
+    it("colchete comum no nome não trava", () => {
+      expect(codes(rename(0, "Idade [v2]"))).toEqual([]);
+    });
+  });
+});

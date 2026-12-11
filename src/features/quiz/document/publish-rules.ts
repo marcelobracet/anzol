@@ -5,15 +5,27 @@ export type PublishIssue = { code: string; stepId?: string; message: string };
 // Steps que encerram o quiz: resultado (simples ou em blocos), VSL ou timer (cujo botão leva ao checkout).
 const FINAL_STEP_TYPES = new Set(["result", "blocks", "vsl", "offerTimer"]);
 
+// Marcações do playbook no nome da etapa (docs/mcp-contrato.md): etapa copiada de outro funil
+// só publica depois que alguém troca o conteúdo e tira a marcação.
+const PLAYBOOK_MARKER = /\[(?:img:[^\]]*|trocar|sem equivalente:[^\]]*)\]/i;
+
+// Olha todas as etapas, inclusive as ocultas, porque uma etapa oculta pode voltar.
+function playbookMarkerIssues(doc: QuizDocument): PublishIssue[] {
+  return doc.steps.flatMap((step) => {
+    const marker = PLAYBOOK_MARKER.exec(step.name)?.[0];
+    return marker ? [{ code: "playbook-marker", stepId: step.id, message: `Etapa ainda marcada: ${marker}` }] : [];
+  });
+}
+
 // Regras de negócio que só valem na publicação. O rascunho pode estar incompleto.
 export function validateForPublish(doc: QuizDocument, now: Date = new Date()): PublishIssue[] {
+  const issues: PublishIssue[] = playbookMarkerIssues(doc);
   const visible = doc.steps.filter((s) => !s.hidden);
   if (visible.length === 0) {
-    return [{ code: "no-visible-steps", message: "O quiz precisa de ao menos um step visível" }];
+    return [...issues, { code: "no-visible-steps", message: "O quiz precisa de ao menos um step visível" }];
   }
 
   const offers = new Map(doc.offers.map((o) => [o.id, o]));
-  const issues: PublishIssue[] = [];
 
   for (const step of visible) {
     if (step.type === "socialProof") {
