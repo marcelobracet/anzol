@@ -241,6 +241,25 @@ describe("ferramentas do resto do Anzol", () => {
     expect(await call("ver_dominios", { quizId }, t)).toEqual({ ok: true, dominios: [{ host: "oferta.example.com", padrao: true }] });
   });
 
+  it("falha na contagem de leitura não derruba a leitura", async () => {
+    const auth = await token();
+    store.audit.countRead = async () => {
+      throw new Error("banco fora");
+    };
+    const r = await call("listar_templates", {}, auth);
+    expect(r.ok).toBe(true);
+  });
+
+  it("falha no registro do lead completo não devolve o dado pessoal", async () => {
+    const auth = await token("leitura+leads");
+    store.audit.record = async () => {
+      throw new Error("banco fora");
+    };
+    const r = await call("ver_respostas", { quizId }, auth);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("maria@hotmail.com");
+  });
+
   it("argumento inválido não vira erro interno", async () => {
     const res = await handle(rpc("tools/call", { name: "ver_quiz", arguments: { quizId: "nao-uuid" } }, await token()));
     const body = await res.json();
