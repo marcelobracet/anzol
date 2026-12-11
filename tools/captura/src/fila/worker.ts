@@ -72,6 +72,7 @@ export async function processarUm(o: OpcoesWorker): Promise<boolean> {
       status: r.avisos.some((a) => LIMITE_ATINGIDO.test(a)) ? "parou_no_limite" : "pronta",
       avisos: r.avisos,
       contagens: { telas: r.telas.length, arestas: r.grafo.arestas.length, midias: r.midias.length, capturaJson },
+      captura: r,
     });
     log(`[${o.nome}] concluiu ${id}: ${r.telas.length} telas`);
   } catch (e) {

@@ -54,7 +54,7 @@ export class RepositorioSupabase implements RepositorioCapturas {
   async concluir(id: string, r: ResultadoCaptura): Promise<void> {
     await this.chamar(`capturas?id=eq.${id}&status=eq.capturando`, {
       method: "PATCH", prefer: "return=minimal",
-      corpo: { status: r.status, avisos: r.avisos, contagens: r.contagens, atualizado_em: new Date().toISOString() },
+      corpo: { status: r.status, avisos: r.avisos, contagens: r.contagens, resultado: r.captura ?? null, atualizado_em: new Date().toISOString() },
     });
   }
 

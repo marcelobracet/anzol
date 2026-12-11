@@ -18,10 +18,11 @@ export type ResultadoEnvio = { midias: Map<string, MidiaAnzol>; avisos: string[]
 export async function subirMidias(
   captura: Captura,
   credenciais: CloudinaryCredentials,
-  opcoes: { fetch?: typeof fetch; agora?: () => number } = {},
+  opcoes: { fetch?: typeof fetch; agora?: () => number; pasta?: string } = {},
 ): Promise<ResultadoEnvio> {
   const enviar = opcoes.fetch ?? fetch;
   const agora = opcoes.agora ?? (() => Math.floor(Date.now() / 1000));
+  const pasta = opcoes.pasta ?? FOLDER;
   const avisos: string[] = [];
   const midias = new Map<string, MidiaAnzol>();
 
@@ -31,12 +32,12 @@ export async function subirMidias(
 
   const subirUma = async (midia: (typeof fila)[number]) => {
     const timestamp = agora();
-    const params = { timestamp, folder: FOLDER, allowed_formats: ALLOWED_FORMATS };
+    const params = { timestamp, folder: pasta, allowed_formats: ALLOWED_FORMATS };
     const corpo = new FormData();
     corpo.set("file", midia.url);
     corpo.set("api_key", credenciais.apiKey);
     corpo.set("timestamp", String(timestamp));
-    corpo.set("folder", FOLDER);
+    corpo.set("folder", pasta);
     corpo.set("allowed_formats", ALLOWED_FORMATS);
     corpo.set("signature", cloudinarySignature(params, credenciais.apiSecret));
     try {

@@ -1,3 +1,4 @@
+import { createInMemoryCapturaRepository } from "@/features/importacao/capturas";
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildFunnel } from "@/features/dashboard/funnel";
 import type { FunnelReport } from "@/features/dashboard/report";
@@ -88,7 +89,15 @@ beforeEach(async () => {
     propostas,
     now: () => NOW,
   };
-  const write: WriteDeps = { quizzes, templateDocument: async () => null, flags: store.quizFlags, propostas, now: () => NOW };
+  const write: WriteDeps = {
+    quizzes,
+    templateDocument: async () => null,
+    flags: store.quizFlags,
+    propostas,
+    capturas: createInMemoryCapturaRepository(),
+    subirMidias: async () => ({ midias: new Map(), avisos: [] }),
+    now: () => NOW,
+  };
   handle = createMcpHandler({ tokens: createTokenService(store.tokens, store.audit), audit: store.audit, read, write, allowedOrigins: ["https://claude.ai"] });
 });
 
