@@ -113,6 +113,7 @@ describe("worker com navegador real contra fixtures", { timeout: 180_000 }, () =
     const json = JSON.parse(await readFile(ramificado.contagens.capturaJson as string, "utf8"));
     assert.equal(json.telas.length, 5);
     assert.deepEqual(telas.map((t) => t.tela.dados.id), json.telas.map((t: { id: string }) => t.id));
+    assert.deepEqual(ramificado.resultado, json); // o app lê daqui, não do disco
   });
 
   test("cancelamento durante a captura para o navegador e mantém o status cancelada", async () => {

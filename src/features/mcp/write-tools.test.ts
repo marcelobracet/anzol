@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { createInMemoryCapturaRepository } from "@/features/importacao/capturas";
+import { captura, tela } from "@/features/importacao/fixtures";
 import { fullDocumentInput } from "@/features/quiz/document/fixtures";
 import { parseDocument, type QuizDocument } from "@/features/quiz/document/schema";
 import { createInMemoryHistoricoRepository, createInMemoryPropostaRepository } from "@/features/propostas/in-memory-repository";
@@ -21,6 +23,25 @@ let repo: QuizRepository;
 let handle: (r: Request) => Promise<Response>;
 let historico: ReturnType<typeof createInMemoryHistoricoRepository>;
 let propostasRepo: ReturnType<typeof createInMemoryPropostaRepository>;
+let capturas: ReturnType<typeof createInMemoryCapturaRepository>;
+let pastasEnviadas: string[];
+
+const CAPTURA_ID = "0b6f7e0e-6a43-4d6e-9d1c-3f0f3a2b9c11";
+const funilCapturado = () =>
+  captura(
+    [
+      tela("q", {
+        titulo: "Qual seu objetivo?",
+        textos: ["Qual seu objetivo?"],
+        clicaveis: [
+          { rotulo: "Emagrecer", tag: "button", destino: "interno" },
+          { rotulo: "Ganhar massa", tag: "button", destino: "interno" },
+        ],
+      }),
+      tela("r", { titulo: "Seu plano está pronto", textos: ["Seu plano está pronto"] }),
+    ],
+    [["q", "r", "Emagrecer", "opcao"], ["q", "r", "Ganhar massa", "opcao"]],
+  );
 
 function fullDocument(): QuizDocument {
   const parsed = parseDocument({ ...fullDocumentInput(), tracking: { metaPixelId: "123456789" } });
@@ -35,6 +56,8 @@ beforeEach(() => {
   propostasRepo = createInMemoryPropostaRepository();
   const quizzes = createQuizService(repo, historico);
   const propostas = createPropostaService({ quizzes, propostas: propostasRepo, historico });
+  capturas = createInMemoryCapturaRepository([{ id: CAPTURA_ID, status: "pronta", resultado: funilCapturado(), quizId: null }]);
+  pastasEnviadas = [];
   handle = createMcpHandler({
     tokens: createTokenService(store.tokens, store.audit),
     audit: store.audit,
@@ -44,6 +67,11 @@ beforeEach(() => {
       templateDocument: async (id) => (id === "tpl" ? fullDocument() : null),
       flags: store.quizFlags,
       propostas,
+      capturas,
+      subirMidias: async (_c, id) => {
+        pastasEnviadas.push(id);
+        return { midias: new Map(), avisos: [] };
+      },
       now: () => NOW,
     },
     allowedOrigins: [],
@@ -108,6 +136,35 @@ describe("criar_quiz", () => {
     const r = await call("criar_quiz", { nome: "X", origem: { tipo: "documento", documento: { ...fullDocument(), steps: [] } } }, await token());
     expect(r.codigo).toBe("documento_invalido");
     expect(r.detalhes[0].caminho).toBe("steps");
+  });
+
+  it("de captura: monta o rascunho, sobe as mídias e liga a captura ao quiz", async () => {
+    const r = await call("criar_quiz", { nome: "Cópia", origem: { tipo: "vazio" }, idioma: "pt-BR", referencia: CAPTURA_ID }, await token());
+    expect(r.ok).toBe(true);
+    const doc = (await repo.findById(r.quizId))!.draftDocument;
+    expect(doc.steps.length).toBe(r.importacao.etapas);
+    expect(doc.steps[0].type).toBe("question");
+    expect(r.importacao.origem).toBe("captura");
+    expect(pastasEnviadas).toEqual([CAPTURA_ID]);
+    expect(capturas.linhas.get(CAPTURA_ID)?.quizId).toBe(r.quizId);
+  });
+
+  it("captura com template: só liga, com aviso", async () => {
+    const r = await call("criar_quiz", { nome: "X", origem: { tipo: "template", templateId: "tpl" }, referencia: CAPTURA_ID }, await token());
+    expect(r.importacao).toBeUndefined();
+    expect(pastasEnviadas).toEqual([]);
+    expect(r.avisos.join(" ")).toContain("só foi ligada");
+    expect(capturas.linhas.get(CAPTURA_ID)?.quizId).toBe(r.quizId);
+  });
+
+  it("captura que não serve: não encontrada, não terminou ou sem resultado no banco", async () => {
+    const t = await token();
+    const criar = (referencia: string) => call("criar_quiz", { nome: "X", origem: { tipo: "vazio" }, referencia }, t);
+    expect((await criar("7c1f0d2a-1b2c-4d3e-8f90-123456789abc")).codigo).toBe("nao_encontrado");
+    capturas.linhas.get(CAPTURA_ID)!.status = "capturando";
+    expect((await criar(CAPTURA_ID)).mensagem).toContain("não terminou");
+    Object.assign(capturas.linhas.get(CAPTURA_ID)!, { status: "pronta", resultado: null });
+    expect((await criar(CAPTURA_ID)).mensagem).toContain("worker antigo");
   });
 
   it("token só de leitura: sem_permissao e negado no registro", async () => {

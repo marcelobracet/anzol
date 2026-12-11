@@ -14,6 +14,7 @@ export interface LinhaCaptura {
   batimentoEm: number | null;
   avisos: string[];
   contagens: Record<string, unknown>;
+  resultado: unknown;
   erro: string | null;
   criadoEm: number;
 }
@@ -31,7 +32,7 @@ export class RepositorioEmMemoria implements RepositorioCapturas {
     this.linhas.set(id, {
       id, url: p.url, idioma: p.idioma ?? null, nomeInterno: p.nomeInterno ?? null, limites: p.limites ?? {},
       status: "na_fila", worker: null, tentativas: 0, pegoEm: null, batimentoEm: null,
-      avisos: [], contagens: {}, erro: null, criadoEm: this.agora(),
+      avisos: [], contagens: {}, resultado: null, erro: null, criadoEm: this.agora(),
     });
     return id;
   }
@@ -74,7 +75,7 @@ export class RepositorioEmMemoria implements RepositorioCapturas {
   async concluir(id: string, resultado: ResultadoCaptura): Promise<void> {
     const l = this.obter(id);
     if (l.status !== "capturando") return;
-    l.status = resultado.status; l.avisos = resultado.avisos; l.contagens = resultado.contagens;
+    l.status = resultado.status; l.avisos = resultado.avisos; l.contagens = resultado.contagens; l.resultado = resultado.captura ?? null;
   }
 
   async falhar(id: string, erro: string): Promise<void> {

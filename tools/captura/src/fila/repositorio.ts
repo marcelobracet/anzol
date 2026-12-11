@@ -27,6 +27,8 @@ export interface ResultadoCaptura {
   avisos: string[];
   /** Totais (telas, arestas, mídias) e `capturaJson`: onde o captura.json completo foi guardado. */
   contagens: Record<string, unknown>;
+  /** O captura.json inteiro. Vai para `capturas.resultado`, de onde o app monta o quiz sem ler o disco da VPS. */
+  captura?: unknown;
 }
 
 export interface TravadasDevolvidas { devolvidas: number; falhadas: number }
