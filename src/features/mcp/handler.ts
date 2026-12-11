@@ -34,8 +34,9 @@ function buildServer(principal: Principal, deps: McpHandlerDeps): McpServer {
       let result: object;
       try {
         result = { ok: true, ...(await def.run(args as never, { principal, deps: deps.read })) };
-        await deps.audit.countRead(principal.tokenId, principal.ownerEmail, deps.read.now().toISOString().slice(0, 10));
-        // Lead completo: cada chamada fica no registro com o número de linhas.
+        // A contagem diária é só estatística: se o banco falhar, a leitura que deu certo volta mesmo assim.
+        await countReadBestEffort(principal, deps, name);
+        // Lead completo: cada chamada fica no registro com o número de linhas. Sem registro, sem dado pessoal.
         if (name === "ver_respostas" && canSeeLeads(principal.scope)) {
           const rows = (result as { respostas: { tem_lead: boolean }[] }).respostas.filter((r) => r.tem_lead).length;
           await deps.audit.record({ tokenId: principal.tokenId, ownerEmail: principal.ownerEmail, tool: name, quizId, outcome: "ok", durationMs: Date.now() - started, rowsReturned: rows });
@@ -54,6 +55,14 @@ function buildServer(principal: Principal, deps: McpHandlerDeps): McpServer {
     });
   }
   return server;
+}
+
+async function countReadBestEffort(principal: Principal, deps: McpHandlerDeps, tool: string): Promise<void> {
+  try {
+    await deps.audit.countRead(principal.tokenId, principal.ownerEmail, deps.read.now().toISOString().slice(0, 10));
+  } catch (error) {
+    console.error(`[mcp] contagem de leitura falhou (${tool})`, error);
+  }
 }
 
 const OUTCOME: Partial<Record<ToolError["codigo"], AuditEntry["outcome"]>> = {
