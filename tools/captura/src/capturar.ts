@@ -22,6 +22,8 @@ export interface Opcoes {
   sinal?: AbortSignal;
   /** Quanto esperar uma tela de transição sem botões ("Analisando suas respostas...") passar. */
   esperaTransicaoMs?: number;
+  /** Quanto esperar a tela de "resposta certa/errada" (mesma pergunta, mesmos botões) dar lugar à próxima. */
+  esperaFeedbackMs?: number;
 }
 
 export class CapturaCancelada extends Error {
@@ -62,6 +64,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
   const maxCaminhos = o.maxCaminhos ?? 200;
   const maxArquivoMb = o.maxArquivoMb ?? 10;
   const esperaTransicaoMs = o.esperaTransicaoMs ?? 10_000;
+  const esperaFeedbackMs = o.esperaFeedbackMs ?? 3_000;
   const viewport = { largura: 390, altura: 844 };
   const avisos: string[] = [];
   const checkouts = new Set<string>();
@@ -212,22 +215,31 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       }
       await clicar(a, e);
     };
-    const aguardarMudanca = async (antes: string, urlAntes: string): Promise<Estado> => {
+    const botoes = (e: Estado) => e.clicaveis.map((c) => c.rotulo).join("¦") + "##" + e.campos.map((c) => c.nome + c.tipo).join("¦");
+    /** Mesma pergunta com outro visual: o quiz marcou a resposta como certa/errada e ainda vai avançar sozinho. */
+    const mesmaPergunta = (a: Estado, b: Estado) => a.titulo === b.titulo && botoes(a) === botoes(b);
+    const aguardarMudanca = async (antes: Estado, urlAntes: string): Promise<Estado> => {
       await page.waitForLoadState("domcontentloaded").catch(() => {});
       const comeco = Date.now();
       let atual = await estadoAtual();
-      while (atual.id === antes && page.url() === urlAntes && !checkoutNaAcao && Date.now() < comeco + 2000) {
+      while (atual.id === antes.id && page.url() === urlAntes && !checkoutNaAcao && Date.now() < comeco + 2000) {
+        await page.waitForTimeout(100); atual = await estadoAtual();
+      }
+      // Sem isso a tela de feedback vira "a próxima tela" e, ao refazer o caminho, o clique seguinte cai
+      // nela em vez da pergunta nova: a reprodução fica um passo atrás.
+      const fimFeedback = Date.now() + esperaFeedbackMs;
+      while (atual.id !== antes.id && mesmaPergunta(atual, antes) && page.url() === urlAntes && !checkoutNaAcao && Date.now() < fimFeedback) {
         await page.waitForTimeout(100); atual = await estadoAtual();
       }
       if (checkoutNaAcao) return atual;
-      return aguardarEstavel(atual, comeco + esperaTransicaoMs);
+      return aguardarEstavel(atual, Math.max(comeco + esperaTransicaoMs, Date.now() + 2000));
     };
     const reproduzir = async (caminho: Acao[]): Promise<Estado> => {
       let e = await abrirInicio();
       for (const a of caminho) {
         const urlAntes = page.url();
         await executar(a, e);
-        e = await aguardarMudanca(e.id, urlAntes);
+        e = await aguardarMudanca(e, urlAntes);
       }
       return e;
     };
@@ -284,7 +296,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
           if (i > 0) { base = await reproduzir(caminho); }
           const urlAntes = page.url();
           await executar(a, base);
-          const depois = await aguardarMudanca(base.id, urlAntes);
+          const depois = await aguardarMudanca(base, urlAntes);
           if (checkoutNaAcao) {
             const nid = `checkout:${checkoutNaAcao}`;
             nos.set(nid, { id: nid, tipo: "checkout", dominio: checkoutNaAcao });

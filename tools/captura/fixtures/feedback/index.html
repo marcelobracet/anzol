@@ -1,0 +1,23 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Teste de raciocínio</title><style>body{font-family:Arial,sans-serif;background:#fff;color:#222;max-width:420px;margin:0 auto;padding:24px}button,a.btn{display:block;width:100%;margin:8px 0;padding:14px;background:#0a7;color:#fff;border:0;border-radius:8px;text-align:center;text-decoration:none}button.certo{background:#2a2}button.errado{background:#c22}</style></head><body><div id="app"></div>
+<script>
+// Como os testes de raciocínio reais: depois do clique, a mesma pergunta fica na tela por um instante
+// marcando a resposta como certa ou errada, com os mesmos botões, e só então avança sozinha.
+// Duas perguntas seguidas têm o mesmo título e mudam só a sequência.
+const T={
+ p1:{h:'Qual número vem depois?',seq:'2, 4, 6, ...',certo:'8',o:['7','8','9'],d:'p2'},
+ p2:{h:'Qual número vem depois?',seq:'1, 3, 5, ...',certo:'7',o:['6','7','10'],d:'secao'},
+ secao:{h:'Seção um completa',o:['Estou pronto'],d:'fim'},
+ fim:{h:'Seu resultado está pronto',cta:['Ver resultado','/checkout/resultado']}
+};
+function mostrar(id){const t=T[id],a=document.getElementById('app');let h='<h1>'+t.h+'</h1>';
+ if(t.seq)h+='<p>'+t.seq+'</p>';
+ (t.o||[]).forEach(r=>h+='<button>'+r+'</button>');
+ if(t.cta)h+='<a class="btn" href="'+t.cta[1]+'">'+t.cta[0]+'</a>';
+ a.innerHTML=h;a.querySelectorAll('button').forEach(b=>b.onclick=()=>responder(id,b));}
+function responder(id,b){const t=T[id];
+ if(t.certo){const ok=b.textContent===t.certo;b.className=ok?'certo':'errado';
+  const p=document.createElement('p');p.textContent=ok?'Correto!':'Não foi dessa vez';document.getElementById('app').appendChild(p);
+  setTimeout(()=>mostrar(t.d),1000);}
+ else mostrar(t.d);}
+mostrar('p1');
+</script></body></html>
