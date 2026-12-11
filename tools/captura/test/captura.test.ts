@@ -112,6 +112,15 @@ describe("navegador real contra fixtures", { timeout: 120_000 }, () => {
     assert.ok(!r.avisos.some((a) => a.includes("conteúdo diferente") || a.includes("não mudou a tela")), r.avisos.join("\n"));
   });
 
+  test("perguntas com o mesmo texto e só a imagem diferente viram telas separadas", async () => {
+    const dir = await pasta();
+    const r = await capturar({ url: `${srv.base}/figuras/`, saida: dir });
+    assert.deepEqual(r.telas.map((t) => t.titulo), ["Qual figura completa o padrão?", "Qual figura completa o padrão?", "Seu resultado está pronto"]);
+    // A, B e C em cada uma das duas perguntas
+    assert.equal(r.grafo.arestas.filter((a) => !a.para.startsWith("checkout:")).length, 6);
+    assert.ok(!r.avisos.some((a) => a.includes("não mudou a tela") || a.includes("conteúdo diferente")), r.avisos.join("\n"));
+  });
+
   test("funil linear (várias páginas)", async () => {
     const dir = await pasta();
     const r = await capturar({ url: `${srv.base}/linear/`, saida: dir });
