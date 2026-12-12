@@ -59,7 +59,7 @@ export async function processarUm(o: OpcoesWorker): Promise<boolean> {
       url: pedido.url, saida, ...pedido.limites, sinal: cancelamento.signal,
       aoCapturarTela: async (tela, indice) => {
         const printLocal = tela.print ? join(saida, tela.print) : null;
-        const printUrl = printLocal && (await existe(printLocal)) ? await o.armazenamento.guardar(`${id}/${tela.print}`, printLocal) : null;
+        const printUrl = printLocal && (await existe(printLocal)) ? await o.armazenamento.guardar(`capturas/${id}/${tela.print}`, printLocal) : null;
         await o.repo.registrarTela(id, indice, { dados: tela, printUrl });
         await bater();
       },
@@ -68,7 +68,7 @@ export async function processarUm(o: OpcoesWorker): Promise<boolean> {
     const arquivos = [...r.midias.flatMap((m) => (m.arquivo ? [m.arquivo] : [])), ...(r.fonte ? [r.fonte.arquivo] : []), "captura.json"];
     let capturaJson = "";
     for (const arq of arquivos) {
-      const destino = await o.armazenamento.guardar(`${id}/${arq}`, join(saida, arq));
+      const destino = await o.armazenamento.guardar(`capturas/${id}/${arq}`, join(saida, arq));
       if (arq === "captura.json") capturaJson = destino;
     }
     await o.repo.concluir(id, {

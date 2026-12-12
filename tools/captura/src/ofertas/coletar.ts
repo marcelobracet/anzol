@@ -117,7 +117,7 @@ async function baixarUm(nav: Navegador, arm: Armazenamento, ofertaId: string, a:
     const corpo = await nav.baixar(a.urlDownload);
     const local = join(tmp, "arquivo.tmp");
     await writeFile(local, corpo);
-    // Guarda a chave (estável), não o que `guardar` devolve (caminho local hoje, URL do R2 depois).
+    // Guarda a chave (estável), não o que `guardar` devolve (caminho local ou URL pública).
     const chave = `ofertas/${ofertaId}/${a.pasta}/${a.nome}`;
     await arm.guardar(chave, local);
     return { sessaoExpirada: false, gravado: { ...base, bytes: corpo.byteLength, chaveArmazenamento: chave, status: "ok" as const, erro: null } };
