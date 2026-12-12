@@ -68,6 +68,7 @@ beforeEach(() => {
       flags: store.quizFlags,
       propostas,
       capturas,
+      tradutor: { async traduzir(textos) { return textos.map((t) => `ES ${t}`); } },
       subirMidias: async (_c, id) => {
         pastasEnviadas.push(id);
         return { midias: new Map(), avisos: [] };
@@ -147,6 +148,14 @@ describe("criar_quiz", () => {
     expect(r.importacao.origem).toBe("captura");
     expect(pastasEnviadas).toEqual([CAPTURA_ID]);
     expect(capturas.linhas.get(CAPTURA_ID)?.quizId).toBe(r.quizId);
+  });
+
+  it("de captura com idioma de outra língua: traduz o texto; sem idioma, mantém", async () => {
+    const t = await token();
+    const es = await call("criar_quiz", { nome: "Es", origem: { tipo: "vazio" }, idioma: "es-419", referencia: CAPTURA_ID }, t);
+    expect(JSON.stringify((await repo.findById(es.quizId))!.draftDocument.steps)).toContain("ES Qual seu objetivo?");
+    const sem = await call("criar_quiz", { nome: "Sem", origem: { tipo: "vazio" }, referencia: CAPTURA_ID }, t);
+    expect(JSON.stringify((await repo.findById(sem.quizId))!.draftDocument.steps)).not.toContain("ES ");
   });
 
   it("captura com template: só liga, com aviso", async () => {
@@ -339,3 +348,38 @@ describe("quiz que não é novo do MCP: a escrita vira proposta", () => {
 async function legado2() {
   return repo.create({ name: "Outro", slug: "outro", locale: "pt-BR", currency: "BRL", draftDocument: fullDocument(), createdBy: OWNER });
 }
+
+describe("copiar_etapas", () => {
+  it("abre proposta de origem importacao mesmo em quiz do MCP ainda editável; o rascunho não muda", async () => {
+    const t = await token();
+    const q = await novo(t);
+    const antes = (await repo.findById(q.quizId))!;
+    const r = await call("copiar_etapas", { capturaId: CAPTURA_ID, quizId: q.quizId, telas: ["q", "r"], aposEtapa: null, modo: "encaixar" }, t);
+    expect(r.ok).toBe(true);
+    expect(r.etapas).toBe(2);
+    const proposta = (await propostasRepo.buscar(r.proposta_id))!;
+    expect(proposta.origem).toBe("importacao");
+    expect(proposta.autor).toBe(OWNER);
+    expect(proposta.documentoProposto.steps).toHaveLength(antes.draftDocument.steps.length + 2);
+    expect((await repo.findById(q.quizId))!.draftRevision).toBe(antes.draftRevision);
+    expect(store.audit.entries.at(-1)).toMatchObject({ tool: "copiar_etapas", outcome: "ok" });
+  });
+
+  it("traduz quando idioma é de outra língua", async () => {
+    const t = await token();
+    const q = await novo(t);
+    const r = await call("copiar_etapas", { capturaId: CAPTURA_ID, quizId: q.quizId, telas: ["q"], aposEtapa: null, modo: "encaixar", idioma: "es-419" }, t);
+    expect(JSON.stringify((await propostasRepo.buscar(r.proposta_id))!.documentoProposto.steps)).toContain("ES Qual seu objetivo?");
+  });
+
+  it("erros: captura, quiz e etapa inexistentes; token de leitura negado", async () => {
+    const t = await token();
+    const q = await novo(t);
+    const base = { capturaId: CAPTURA_ID, quizId: q.quizId, telas: ["q"], aposEtapa: null, modo: "encaixar" };
+    expect((await call("copiar_etapas", { ...base, capturaId: "7c1f0d2a-1b2c-4d3e-8f90-123456789abc" }, t)).codigo).toBe("nao_encontrado");
+    expect((await call("copiar_etapas", { ...base, quizId: "7c1f0d2a-1b2c-4d3e-8f90-123456789abc" }, t)).codigo).toBe("nao_encontrado");
+    expect((await call("copiar_etapas", { ...base, aposEtapa: "nada" }, t)).codigo).toBe("nao_encontrado");
+    expect((await call("copiar_etapas", { ...base, telas: ["zzz"] }, t)).codigo).toBe("nao_suportado");
+    expect((await call("copiar_etapas", base, await token("leitura+leads"))).codigo).toBe("sem_permissao");
+  });
+});

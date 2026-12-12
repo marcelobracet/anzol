@@ -22,7 +22,8 @@ export type ItemRelatorio = {
 export type Mapeamento = { documento: QuizDocument; relatorio: ItemRelatorio[]; avisos: string[] };
 // midias: imagens já enviadas ao Cloudinary, pela URL da captura. Sem elas o rascunho sai sem imagem,
 // só com a marcação [IMG] dizendo qual imagem falta.
-export type OpcoesMapeamento = { midias?: Map<string, MidiaAnzol> };
+// ramos: "marcar" (padrão) esconde as telas que só aparecem em parte dos caminhos e as marca; "ignorar" encaixa todas na ordem, sem marca.
+export type OpcoesMapeamento = { midias?: Map<string, MidiaAnzol>; ramos?: "marcar" | "ignorar" };
 
 type StepBruto = Record<string, unknown> & { id: string; type: Step["type"]; title?: string };
 type StepMontado = StepBruto & { name: string; hidden: boolean };
@@ -143,12 +144,13 @@ export function mapearCaptura(captura: Captura, opcoes: OpcoesMapeamento = {}): 
     if (midia && step.type === "result") (step.fallback as Record<string, unknown>).media = midia;
     const marcas = [...marcacoesDeMidia(tela, ctx, indice), ...resultado.marcas];
     const motivos = [resultado.motivo];
-    if (pos.ramo !== null) {
-      marcas.push(`[SEM EQUIVALENTE: ramo de "${cortar(pos.ramo || "outra resposta", 30)}"]`);
+    const ramo = opcoes.ramos === "ignorar" ? null : pos.ramo;
+    if (ramo !== null) {
+      marcas.push(`[SEM EQUIVALENTE: ramo de "${cortar(ramo || "outra resposta", 30)}"]`);
       motivos.push("Só aparece em parte dos caminhos");
     }
-    ramos.set(step.id, pos.ramo);
-    const completa: StepMontado = { ...step, name: montarNome(limpar(tela.titulo) || step.title || titulo, marcas), hidden: pos.ramo !== null };
+    ramos.set(step.id, ramo);
+    const completa: StepMontado = { ...step, name: montarNome(limpar(tela.titulo) || step.title || titulo, marcas), hidden: ramo !== null };
     relatorio.push({
       stepId: step.id,
       telaId: tela.id,
