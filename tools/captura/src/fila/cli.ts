@@ -2,7 +2,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { abrirNavegadorSwipe } from "../ofertas/navegador.ts";
 import { RepositorioOfertasSupabase } from "../ofertas/supabase.ts";
-import { ArmazenamentoLocal } from "./armazenamento.ts";
+import { ArmazenamentoLocal, ArmazenamentoR2, configR2DoAmbiente } from "./armazenamento.ts";
 import { RepositorioSupabase } from "./supabase.ts";
 import { rodarWorker } from "./worker.ts";
 
@@ -14,6 +14,10 @@ if (!url || !chave) {
 }
 const nome = process.env.WORKER_NOME || hostname();
 const pasta = process.env.ARMAZENAMENTO_DIR || join(tmpdir(), "anzol-captura-arquivos");
+
+const r2 = configR2DoAmbiente();
+const armazenamento = r2 ? new ArmazenamentoR2(r2) : new ArmazenamentoLocal(pasta);
+console.log(`[${nome}] armazenamento: ${r2 ? `R2 (bucket ${r2.bucket})` : `local (${pasta})`}`);
 
 // 1º sinal: termina a captura em andamento e sai. 2º sinal: sai já; o pedido fica `capturando`
 // e volta à fila pelo `devolverTravadas` de outro worker.
@@ -34,7 +38,7 @@ const ofertas = sessaoArquivo
 if (!ofertas) console.log(`[${nome}] SWIPE_SESSAO não definida: este worker não coleta ofertas`);
 
 await rodarWorker({
-  nome, repo: new RepositorioSupabase(url, chave), armazenamento: new ArmazenamentoLocal(pasta), parar: parar.signal, ofertas,
+  nome, repo: new RepositorioSupabase(url, chave), armazenamento, parar: parar.signal, ofertas,
   log: (m) => console.log(`${new Date().toISOString()} ${m}`),
 });
 process.exit(0);

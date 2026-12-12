@@ -63,7 +63,8 @@ npm run worker      # tsx src/fila/cli.ts
 | `SUPABASE_URL` | sim | URL do projeto (`https://xxx.supabase.co`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | sim | service key; as tabelas não têm política pública |
 | `WORKER_NOME` | não | nome gravado em `capturas.worker` (padrão: hostname) |
-| `ARMAZENAMENTO_DIR` | não | pasta onde prints, mídias e `captura.json` ficam (padrão: temp do sistema; na imagem, `/dados`) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL` | não (todas ou nenhuma) | as mesmas do app: com as 5 definidas o worker grava no R2; faltando qualquer uma, usa a pasta local |
+| `ARMAZENAMENTO_DIR` | não | pasta local quando não há R2 (padrão: temp do sistema; na imagem, `/dados`) |
 | `CAPTURA_SEM_SANDBOX` | não | `1` liga `--no-sandbox` e `--disable-dev-shm-usage` no Chromium (a imagem já define) |
 
 Status: `na_fila` -> `capturando` -> `pronta` | `parou_no_limite` (bateu `maxTelas`/`maxCaminhos`) | `falhou` | `cancelada`.
@@ -72,7 +73,7 @@ Status: `na_fila` -> `capturando` -> `pronta` | `parou_no_limite` (bateu `maxTel
 - **Telas:** cada tela vai para `capturas_telas` (`ordem` 0 = inicial) assim que é capturada, junto com o `batimento_em`. `contagens.capturaJson` aponta para o `captura.json` completo (grafo, mídias, cores).
 - **Cancelar:** `update capturas set status = 'cancelada'`. O worker confere a cada tela (e a cada 30 s) e fecha o navegador.
 - **Travada:** sem batimento há 3 min, o pedido volta para `na_fila` (telas parciais apagadas) e é refeito do zero; até 2 tentativas, depois `falhou`. A varredura roda em cada worker, a cada 30 s.
-- **Armazenamento:** hoje só local (`ArmazenamentoLocal`, interface `Armazenamento` em `src/fila/armazenamento.ts`); o R2 entra como outra implementação. Em Docker, monte um volume em `/dados` para não perder os arquivos com o contêiner.
+- **Armazenamento:** interface `Armazenamento` em `src/fila/armazenamento.ts`, com duas implementações. `ArmazenamentoR2` (usada quando as 5 `R2_*` existem; o worker loga qual está ativa) faz PUT S3 com SigV4 via `fetch`, sem SDK, lendo o arquivo em stream do disco com `Content-Length` (não carrega o arquivo na memória). Capturas ficam em `capturas/<capturaId>/...` e `contagens.capturaJson`/`printUrl` guardam a URL pública `R2_PUBLIC_BASE_URL/<chave>` (o bucket precisa de domínio público). `ArmazenamentoLocal` copia para `ARMAZENAMENTO_DIR` e devolve o caminho; em Docker, monte um volume em `/dados`.
 - **Encerrar:** o 1º `SIGTERM`/`SIGINT` termina a captura em andamento e sai; o 2º sai na hora (o pedido fica `capturando` e volta pela regra de travada). Use `--stop-timeout=300`.
 
 ### Docker
@@ -97,7 +98,7 @@ Sem IA. O pedido é um link `https://www.swipeoffers.com.br/swipe-files/<id>` na
    ```
    Para o worker, defina a mesma `SWIPE_SESSAO` (sem ela o worker só captura quizzes). O arquivo é segredo (cookies/tokens): o `.gitignore` bloqueia `swipe-sessao*.json`, mas guarde-o fora do repo. Sessão expirada (redirecionou para `/login`, 401/403 ou sem arquivo) deixa a oferta em `parou` com `motivo = 'sessao_expirada'`; quando o arquivo de sessão muda (novo `swipe:login`), o worker devolve essas ofertas à fila sozinho.
 2. **Fluxo** (`coletar.ts`): abrir a oferta -> ler `content` (links e pastas) -> baixar cada arquivo (pausa aleatória de 1 a 3 s entre downloads) -> enfileirar a captura do quiz em `capturas` com o `funnelUrl` limpo (sem `utm_*`, `fbclid`, `sw`, `site_source_name`, `placement`, `step` e parâmetros com `{{...}}`) e gravar `captura_id` -> concluir. Nome do arquivo = último segmento do path decodificado; `url_origem` é gravada **sem** o parâmetro `k`. Um arquivo que falha fica registrado (`status = 'falhou'`) e a oferta segue; se nenhum baixa, a oferta falha.
-3. **Armazenamento.** Os arquivos vão para `ofertas/<id>/<pasta>/<nome>` no mesmo `Armazenamento` do worker (hoje local; R2 depois). O Studio só mostra "Baixar" quando o worker escreve no R2 do app e `OFERTAS_ARQUIVOS_R2=1` está definido no app (link assinado de 1 h); senão o arquivo aparece como indisponível.
+3. **Armazenamento.** Os arquivos vão para `ofertas/<id>/<pasta>/<nome>` no mesmo `Armazenamento` do worker (R2 ou local, ver acima). Em `chave_armazenamento` vai a chave `ofertas/<id>/<pasta>/<nome>`, não a URL: o arquivo é privado e o Studio gera um link assinado de 1 h com as `R2_*` do app. Se o worker rodou com armazenamento local, o link assinado aponta para um objeto que não existe no bucket; use R2 no worker.
 4. **Cancelar / travada:** igual às capturas (checagem a cada arquivo e a cada 30 s; sem batimento por 3 min volta à fila, até 2 tentativas). Cada arquivo é baixado inteiro em memória antes de gravar: com `--memory=1.5g`, arquivos de centenas de MB por vez ainda cabem, mas não rode dois workers no mesmo contêiner.
 
 Testes (`test/ofertas.test.ts`): limpeza de URL, parse do `content` (fixture sem `k` real em `test/dados/`), coleta com navegador falso (sucesso, sessão expirada, arquivo que falha, cancelamento) e o repositório Supabase.

@@ -4,11 +4,11 @@ import { r2Env } from "@/lib/env";
 
 const VALIDADE_S = 60 * 60;
 
-// O worker guarda os arquivos sob `ofertas/<id>/<pasta>/<nome>`. Hoje o armazenamento do worker é local
-// (a VPS); só quando ele escreve no R2 do app é que há o que baixar. OFERTAS_ARQUIVOS_R2=1 diz que é o caso
-// (mesmo bucket das credenciais R2_*). Sem isso, ou sem credenciais, o arquivo aparece como indisponível.
+// O worker guarda os arquivos no R2 do app sob `ofertas/<id>/<pasta>/<nome>` (mesmo bucket das credenciais R2_*)
+// e grava só essa chave. O bucket é privado para ofertas: o link é assinado e vale 1 h. Sem R2_* no app, ou sem
+// chave (arquivo que falhou), o arquivo aparece como indisponível.
 export function linkDeDownload(chave: string | null, agora: Date = new Date()): string | null {
-  if (!chave || process.env.OFERTAS_ARQUIVOS_R2 !== "1") return null;
+  if (!chave) return null;
   try {
     const env = r2Env();
     return presignUrl({
