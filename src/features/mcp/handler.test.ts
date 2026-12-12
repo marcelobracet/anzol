@@ -152,10 +152,11 @@ describe("HTTP", () => {
     expect((await handle(rpc("tools/list", {}, t, { Origin: "https://claude.ai" }))).status).toBe(200);
   });
 
-  it("tools/list mostra as 21 ferramentas de leitura e as 10 de escrita", async () => {
+  it("tools/list mostra as 21 ferramentas de leitura e as 11 de escrita", async () => {
     const res = await handle(rpc("tools/list", {}, await token()));
     const names = (await res.json()).result.tools.map((t: { name: string }) => t.name);
-    expect(names).toHaveLength(31);
+    expect(names).toHaveLength(32);
+    expect(names).toContain("copiar_etapas");
     expect(names).toEqual(expect.arrayContaining(["listar_propostas", "ver_proposta", "ver_historico"]));
     // Aceitar, recusar e desfazer são só do Studio.
     expect(names.filter((n: string) => /aceitar|recusar|desfazer/.test(n))).toEqual([]);

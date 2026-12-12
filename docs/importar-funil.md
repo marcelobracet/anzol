@@ -47,3 +47,8 @@ Progresso ao vivo: a tela lê `capturas_telas` por polling curto (ou Supabase Re
 
 - Número da migração.
 - O mapeamento de tipos de tela para tipos de etapa do schema dele (o passo 5 depende disso).
+
+## Tradução e cópia de etapas para um quiz existente
+
+- **Tradução** (`src/features/importacao/traduzir.ts`): interface `Tradutor`, `tradutorNulo` e um tradutor da Anthropic por `fetch` (modelo `claude-haiku-5-5`), usado só se `ANTHROPIC_API_KEY` existir. Cada texto distinto (título, textos, rótulos, placeholders, rótulos de aresta) é traduzido uma vez, então a opção continua igual à aresta que leva a ela. Só traduz quando o idioma é pedido e é de outra língua que a detectada na captura (es-419 numa captura `es` não traduz); sem `idioma` o texto fica como veio. Falha do tradutor vira aviso e o texto segue no original. Ligado ao `criar_quiz` do MCP (parâmetro `idioma`) e à cópia de etapas.
+- **Copiar etapas** (`copiar.ts`): `copiarEtapas` recorta a captura nas telas escolhidas (o caminho que passava por uma tela de fora é religado), usa o mesmo `mapearCaptura` e abre uma **proposta de origem `importacao`** no quiz. O rascunho não muda; só etapas entram (tema, ofertas, navegação e tracking ficam como estão). `aposEtapa` escolhe o ponto de inserção (null = fim). Modo `encaixar` põe tudo na ordem, sem ramos; `ramificar` mantém as telas de ramo ocultas e marcadas. Entradas: server action `copiarEtapasAction` (Studio, `requireStudioUser`) e ferramenta MCP `copiar_etapas`, que sempre vira proposta, mesmo em quiz criado pelo MCP e ainda não aberto no Studio.

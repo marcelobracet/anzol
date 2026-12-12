@@ -4,8 +4,8 @@ import { loadAnswerStats, loadResponses } from "@/features/dashboard/responses";
 import { loadVersionStats } from "@/features/dashboard/stats";
 import { createSupabaseDomainRepository } from "@/features/domains/supabase-repository";
 import { experimentRepository } from "@/features/experiments/server";
-import { createInMemoryCapturaRepository, createSupabaseCapturaRepository } from "@/features/importacao/capturas";
-import { subirMidias } from "@/features/importacao/subir-midias";
+import { capturaRepository, subirMidiasDoStudio } from "@/features/importacao/server";
+import { tradutorPadrao } from "@/features/importacao/traduzir";
 import { propostaService } from "@/features/propostas/server";
 import { loadRecentPurchasesForReport } from "@/features/purchases/load-recent";
 import { quizService } from "@/features/quiz/server";
@@ -13,7 +13,6 @@ import { BUILT_IN_TEMPLATES } from "@/features/templates/service";
 import { createSupabaseTemplateRepository } from "@/features/templates/supabase-repository";
 import { templateService } from "@/features/templates/server";
 import { devMemoryEnabled, devMemoryStore } from "@/lib/dev/memory-store";
-import { cloudinaryUploadEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { seedDevMcp } from "./dev-seed";
 import { createMcpHandler } from "./handler";
@@ -64,17 +63,9 @@ function writeDeps(): WriteDeps {
     },
     flags: mcpStore().quizFlags,
     propostas: propostaService(),
-    capturas: devMemoryEnabled() ? createInMemoryCapturaRepository() : createSupabaseCapturaRepository(supabaseAdmin()),
-    async subirMidias(captura, capturaId) {
-      let env: ReturnType<typeof cloudinaryUploadEnv>;
-      try {
-        env = cloudinaryUploadEnv();
-      } catch {
-        return { midias: new Map(), avisos: ["Cloudinary não configurado: as imagens ficam marcadas com [IMG] para subir pelo Studio"] };
-      }
-      const credenciais = { cloudName: env.CLOUDINARY_CLOUD_NAME, apiKey: env.CLOUDINARY_API_KEY, apiSecret: env.CLOUDINARY_API_SECRET };
-      return subirMidias(captura, credenciais, { pasta: `anzol/original/${capturaId}` });
-    },
+    capturas: capturaRepository(),
+    subirMidias: subirMidiasDoStudio,
+    tradutor: tradutorPadrao(),
     now: () => new Date(),
   };
 }
