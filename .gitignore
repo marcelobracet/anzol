@@ -40,3 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# sessão do Swipe Offers (segredo; salva por npm run swipe:login)
+swipe-sessao*.json
+*.swipe-sessao.json

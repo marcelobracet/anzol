@@ -1,3 +1,5 @@
 node_modules
 captura-saida
 *.log
+swipe-sessao*.json
+*.swipe-sessao.json

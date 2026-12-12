@@ -2,6 +2,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { capturar as capturarReal, CapturaCancelada } from "../capturar.ts";
+import { processarOfertaUm, vigiaSessao, type OpcoesOfertas } from "../ofertas/worker.ts";
 import type { Armazenamento } from "./armazenamento.ts";
 import type { Pedido, RepositorioCapturas } from "./repositorio.ts";
 
@@ -22,6 +23,8 @@ export interface OpcoesWorker {
   devolverACadaMs?: number;
   esperaMinMs?: number;
   esperaMaxMs?: number;
+  /** Coleta de ofertas do Swipe Offers no mesmo worker (uma coisa por vez, mesmo limite de memória). */
+  ofertas?: OpcoesOfertas;
   /** Sai quando a fila esvazia, em vez de esperar (testes e execução avulsa). */
   sairQuandoVazia?: boolean;
   log?: (msg: string) => void;
@@ -106,6 +109,7 @@ export async function rodarWorker(o: OpcoesWorker): Promise<void> {
   const max = o.esperaMaxMs ?? 15_000;
   let espera = min;
   let ultimaDevolucao = 0;
+  const vigiar = o.ofertas ? vigiaSessao(o.ofertas.repo, o.ofertas.sessaoArquivo, log) : null;
   log(`[${o.nome}] worker no ar`);
   while (!o.parar?.aborted) {
     try {
@@ -113,8 +117,14 @@ export async function rodarWorker(o: OpcoesWorker): Promise<void> {
         const d = await o.repo.devolverTravadas(o.travadaMs ?? 180_000, o.maxTentativas ?? 2);
         ultimaDevolucao = Date.now();
         if (d.devolvidas || d.falhadas) log(`[${o.nome}] travadas: ${d.devolvidas} devolvidas à fila, ${d.falhadas} falharam`);
+        if (o.ofertas) {
+          const t = await o.ofertas.repo.devolverTravadas(o.travadaMs ?? 180_000, o.maxTentativas ?? 2);
+          if (t.devolvidas || t.falhadas) log(`[${o.nome}] ofertas travadas: ${t.devolvidas} devolvidas à fila, ${t.falhadas} falharam`);
+        }
       }
+      await vigiar?.();
       if (await processarUm(o)) { espera = min; continue; }
+      if (o.ofertas && (await processarOfertaUm({ ...o.ofertas, nome: o.nome, armazenamento: o.armazenamento, parar: o.parar, log: o.log }))) { espera = min; continue; }
       if (o.sairQuandoVazia) break;
     } catch (e) {
       log(`[${o.nome}] erro no loop: ${(e as Error).message}`);
