@@ -87,3 +87,18 @@ describe("validateForPublish", () => {
   });
 });
 
+
+describe("validateForPublish: marcação do clone", () => {
+  const marcar = (nome: string, hidden = false) =>
+    build((d) => {
+      Object.assign(d.steps[0], { name: nome, hidden });
+    });
+
+  it.each(["Abertura [IMG: 01-foto]", "Prova [TROCAR]", "Quiz 3d [SEM EQUIVALENTE: quiz 3d]", "x [img: 02-a]"])("bloqueia %s", (nome) => {
+    expect(codes(marcar(nome))).toContain("step-marked");
+  });
+
+  it("etapa oculta com marcação não bloqueia", () => {
+    expect(codes(marcar("Abertura [IMG: 01-foto]", true))).not.toContain("step-marked");
+  });
+});

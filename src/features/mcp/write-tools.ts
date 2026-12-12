@@ -49,9 +49,9 @@ export const CHECKOUT_PENDENTE = "https://checkout-pendente.invalid/";
 const AVISO_CHECKOUT = "Oferta sem link de checkout: o link é posto no Studio antes de publicar.";
 
 // es-419 é o padrão do contrato, mas LOCALES não tem es-419: usa o mais próximo, es-MX.
-const IDIOMAS = ["es-419", ...LOCALES] as const;
-const LOCALE_OF: Record<string, (typeof LOCALES)[number]> = { "es-419": "es-MX" };
-const CURRENCY_OF: Partial<Record<(typeof LOCALES)[number], (typeof CURRENCIES)[number]>> = {
+export const IDIOMAS = ["es-419", ...LOCALES] as const;
+export const LOCALE_OF: Record<string, (typeof LOCALES)[number]> = { "es-419": "es-MX" };
+export const CURRENCY_OF: Partial<Record<(typeof LOCALES)[number], (typeof CURRENCIES)[number]>> = {
   "pt-BR": "BRL", "pt-PT": "EUR", "es-MX": "MXN", "es-AR": "ARS", "es-CO": "COP", "es-CL": "CLP", "es-PE": "PEN",
   "es-ES": "EUR", "en-GB": "GBP", "de-DE": "EUR", "fr-FR": "EUR", "it-IT": "EUR",
 };
@@ -97,7 +97,7 @@ function parsed(raw: unknown): QuizDocument {
   return result.data;
 }
 
-function slugOf(name: string): string {
+export function slugOf(name: string): string {
   const base = name
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

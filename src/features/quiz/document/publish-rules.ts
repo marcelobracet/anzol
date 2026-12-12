@@ -5,6 +5,13 @@ export type PublishIssue = { code: string; stepId?: string; message: string };
 // Steps que encerram o quiz: resultado (simples ou em blocos), VSL ou timer (cujo botão leva ao checkout).
 const FINAL_STEP_TYPES = new Set(["result", "blocks", "vsl", "offerTimer"]);
 
+/** Marcações do clone que moram no nome da etapa: [IMG: ...], [TROCAR], [SEM EQUIVALENTE: ...]. */
+export const MARCACAO_NO_NOME = /\[(IMG|TROCAR|SEM EQUIVALENTE)[^\]]*\]/gi;
+
+export function marcacoesDoNome(nome: string): string[] {
+  return [...nome.matchAll(MARCACAO_NO_NOME)].map((m) => m[0]);
+}
+
 // Regras de negócio que só valem na publicação. O rascunho pode estar incompleto.
 export function validateForPublish(doc: QuizDocument, now: Date = new Date()): PublishIssue[] {
   const visible = doc.steps.filter((s) => !s.hidden);
@@ -16,6 +23,15 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
   const issues: PublishIssue[] = [];
 
   for (const step of visible) {
+    // Imagem, depoimento ou número de outra empresa no ar dá derrubada e propaganda enganosa: troca e tira a marcação antes.
+    const marcacoes = marcacoesDoNome(step.name);
+    if (marcacoes.length > 0) {
+      issues.push({
+        code: "step-marked",
+        stepId: step.id,
+        message: `A etapa "${step.name}" ainda tem marcação do original (${marcacoes.join(" ")}): troque o conteúdo e tire a marcação`,
+      });
+    }
     if (step.type === "socialProof") {
       for (const item of step.items.filter((i) => !i.consentConfirmed)) {
         issues.push({
