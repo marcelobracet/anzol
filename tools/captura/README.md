@@ -85,3 +85,19 @@ docker run -d --restart=unless-stopped --init --memory=1.5g --stop-timeout=300 \
 ```
 
 **Teto de memória: `--memory=1.5g`** por worker (um Chromium por vez). Se o contêiner for morto por falta de memória, o pedido volta pela regra de travada.
+
+## Coletor de ofertas do Swipe Offers (`src/ofertas/`)
+
+Sem IA. O pedido é um link `https://www.swipeoffers.com.br/swipe-files/<id>` na tabela `ofertas` (migração `supabase/migrations/0019_ofertas.sql`; o plano falava em 0018, mas esse número já é `capturas_resultado`). O **mesmo worker** da fila de capturas pega ofertas também, uma coisa por vez, com o mesmo limite de memória.
+
+1. **Sessão.** O site exige login e a API devolve 401 a quem a chama direto (o token é da página). Por isso o coletor abre a página com Playwright usando uma sessão salva e **intercepta** `GET /api/swipes/<id>/content` e `/publico`; os arquivos são baixados por `context.request` (herda a sessão).
+   ```powershell
+   $env:SWIPE_SESSAO = "C:\segredos\swipe-sessao.json"   # fora do repositório
+   npm run swipe:login        # abre o navegador visível; entre no site; a sessão é salva ali
+   ```
+   Para o worker, defina a mesma `SWIPE_SESSAO` (sem ela o worker só captura quizzes). O arquivo é segredo (cookies/tokens): o `.gitignore` bloqueia `swipe-sessao*.json`, mas guarde-o fora do repo. Sessão expirada (redirecionou para `/login`, 401/403 ou sem arquivo) deixa a oferta em `parou` com `motivo = 'sessao_expirada'`; quando o arquivo de sessão muda (novo `swipe:login`), o worker devolve essas ofertas à fila sozinho.
+2. **Fluxo** (`coletar.ts`): abrir a oferta -> ler `content` (links e pastas) -> baixar cada arquivo (pausa aleatória de 1 a 3 s entre downloads) -> enfileirar a captura do quiz em `capturas` com o `funnelUrl` limpo (sem `utm_*`, `fbclid`, `sw`, `site_source_name`, `placement`, `step` e parâmetros com `{{...}}`) e gravar `captura_id` -> concluir. Nome do arquivo = último segmento do path decodificado; `url_origem` é gravada **sem** o parâmetro `k`. Um arquivo que falha fica registrado (`status = 'falhou'`) e a oferta segue; se nenhum baixa, a oferta falha.
+3. **Armazenamento.** Os arquivos vão para `ofertas/<id>/<pasta>/<nome>` no mesmo `Armazenamento` do worker (hoje local; R2 depois). O Studio só mostra "Baixar" quando o worker escreve no R2 do app e `OFERTAS_ARQUIVOS_R2=1` está definido no app (link assinado de 1 h); senão o arquivo aparece como indisponível.
+4. **Cancelar / travada:** igual às capturas (checagem a cada arquivo e a cada 30 s; sem batimento por 3 min volta à fila, até 2 tentativas). Cada arquivo é baixado inteiro em memória antes de gravar: com `--memory=1.5g`, arquivos de centenas de MB por vez ainda cabem, mas não rode dois workers no mesmo contêiner.
+
+Testes (`test/ofertas.test.ts`): limpeza de URL, parse do `content` (fixture sem `k` real em `test/dados/`), coleta com navegador falso (sucesso, sessão expirada, arquivo que falha, cancelamento) e o repositório Supabase.

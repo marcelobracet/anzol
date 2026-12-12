@@ -1,5 +1,7 @@
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
+import { abrirNavegadorSwipe } from "../ofertas/navegador.ts";
+import { RepositorioOfertasSupabase } from "../ofertas/supabase.ts";
 import { ArmazenamentoLocal } from "./armazenamento.ts";
 import { RepositorioSupabase } from "./supabase.ts";
 import { rodarWorker } from "./worker.ts";
@@ -24,8 +26,15 @@ const aoSinal = (s: string) => {
 process.on("SIGTERM", () => aoSinal("SIGTERM"));
 process.on("SIGINT", () => aoSinal("SIGINT"));
 
+// Coleta de ofertas do Swipe Offers: só liga com SWIPE_SESSAO (arquivo salvo por `npm run swipe:login`).
+const sessaoArquivo = process.env.SWIPE_SESSAO;
+const ofertas = sessaoArquivo
+  ? { repo: new RepositorioOfertasSupabase(url, chave), sessaoArquivo, criarNavegador: () => abrirNavegadorSwipe({ sessaoArquivo }) }
+  : undefined;
+if (!ofertas) console.log(`[${nome}] SWIPE_SESSAO não definida: este worker não coleta ofertas`);
+
 await rodarWorker({
-  nome, repo: new RepositorioSupabase(url, chave), armazenamento: new ArmazenamentoLocal(pasta), parar: parar.signal,
+  nome, repo: new RepositorioSupabase(url, chave), armazenamento: new ArmazenamentoLocal(pasta), parar: parar.signal, ofertas,
   log: (m) => console.log(`${new Date().toISOString()} ${m}`),
 });
 process.exit(0);
