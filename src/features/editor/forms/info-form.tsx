@@ -8,7 +8,7 @@ import { VoiceNoteField } from "../components/voice-note-field";
 import { errorAt } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 
-export const RICH_TEXT_HINT = "**negrito**, *itálico*, ==destaque==, {{answer.<id>}}";
+export const RICH_TEXT_HINT = "**negrito**, *itálico*, ==destaque==, ++sublinhado++, ~~riscado~~, {{answer.<id>}}, {{lead.firstName|reserva}}";
 
 export function InfoForm({ step, onChange, issues, cloudName, quizId }: StepFormProps<InfoStep>) {
   const set = (patch: Partial<InfoStep>) => onChange({ ...step, ...patch });

@@ -24,4 +24,15 @@ describe("interpolate", () => {
   it("texto sem variáveis fica igual", () => {
     expect(interpolate("Sem {chaves} aqui", { steps, answers: {} })).toBe("Sem {chaves} aqui");
   });
+
+  it("usa o texto reserva quando o dado falta", () => {
+    expect(interpolate("Oi {{lead.firstName|amiga}}!", { steps, answers: {} })).toBe("Oi amiga!");
+    expect(interpolate("Oi {{lead.firstName|amiga}}!", { steps, answers: {}, lead: { firstName: "Ana" } })).toBe("Oi Ana!");
+    expect(interpolate("{{answer.q_goal| seu objetivo }}", { steps, answers: {} })).toBe("seu objetivo");
+    expect(interpolate("{{answer.q_goal|seu objetivo}}", { steps, answers: { q_goal: ["goal_money"] } })).toBe("Ganhar mais dinheiro");
+  });
+
+  it("variável desconhecida usa a reserva e sem reserva fica vazia", () => {
+    expect(interpolate("{{foo.bar|x}}|{{foo.bar}}", { steps, answers: {} })).toBe("x|");
+  });
 });

@@ -13,6 +13,8 @@ import type { Step } from "@/features/steps/schema";
 import { SelectField, SortableItem, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { VoiceNoteField } from "../components/voice-note-field";
+import { ImageStyleFields, MediaVariantsFields, TextStyleFields, TextVariantsFields } from "../components/block-style-fields";
+import { RichTextEditor } from "../components/rich-text-editor";
 import { errorAt } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 import { RICH_TEXT_HINT } from "./info-form";
@@ -123,12 +125,24 @@ function AnswerCardFields({ block, update, questions }: { block: Extract<Block, 
   );
 }
 
-function BlockFields({ block, update, questions, cloudName, quizId }: { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string }) {
+function BlockFields({ block, update, questions, cloudName, quizId, steps, stepId }: { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string; steps: Step[]; stepId: string }) {
   switch (block.type) {
     case "title":
-      return <TextField label="Título" hint="==trecho== fica na cor de destaque" value={block.text} onChange={(text) => update({ ...block, text })} />;
+      return (
+        <>
+          <RichTextEditor label="Título" rows={2} maxLength={500} hint="==trecho== fica na cor de destaque" value={block.text} steps={steps} stepId={stepId} onChange={(text) => update({ ...block, text })} />
+          <TextStyleFields style={block.style} onChange={(style) => update({ ...block, style })} />
+          <TextVariantsFields noun="Título" variants={block.variants} questions={questions} onChange={(variants) => update({ ...block, variants })} />
+        </>
+      );
     case "text":
-      return <TextField label="Texto" multiline maxLength={5000} hint={RICH_TEXT_HINT} value={block.body} onChange={(body) => update({ ...block, body })} />;
+      return (
+        <>
+          <RichTextEditor label="Texto" value={block.body} steps={steps} stepId={stepId} hint={RICH_TEXT_HINT} onChange={(body) => update({ ...block, body })} />
+          <TextStyleFields style={block.style} onChange={(style) => update({ ...block, style })} />
+          <TextVariantsFields noun="Texto" variants={block.variants} questions={questions} onChange={(variants) => update({ ...block, variants })} />
+        </>
+      );
     case "card":
       return (
         <>
@@ -164,6 +178,8 @@ function BlockFields({ block, update, questions, cloudName, quizId }: { block: B
         <>
           <MediaField label="Imagem ou GIF" value={block.media} cloudName={cloudName} onChange={(media) => update({ ...block, media })} />
           <TextField label="Legenda" value={block.caption} onChange={(caption) => update({ ...block, caption: caption || undefined })} />
+          <ImageStyleFields block={block} onChange={update} />
+          <MediaVariantsFields block={block} onChange={update} questions={questions} cloudName={cloudName} />
         </>
       );
     case "voiceNote":
@@ -262,7 +278,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                       </div>
                       {expanded && (
                         <div className="grid gap-3">
-                          <BlockFields block={block} update={update} questions={questions} cloudName={cloudName} quizId={quizId} />
+                          <BlockFields block={block} update={update} questions={questions} cloudName={cloudName} quizId={quizId} steps={steps} stepId={step.id} />
                         </div>
                       )}
                     </>

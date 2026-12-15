@@ -42,3 +42,43 @@ describe("parseRichText", () => {
     expect(parseRichText("  \n\n ")).toEqual([]);
   });
 });
+
+describe("parseRichText: formatação de trecho", () => {
+  const one = (s: string) => parseRichText(s)[0][0];
+
+  it("sublinhado e riscado", () => {
+    expect(one("a ++b++ ~~c~~")).toEqual([
+      { type: "text", text: "a " },
+      { type: "underline", text: "b" },
+      { type: "text", text: " " },
+      { type: "strike", text: "c" },
+    ]);
+  });
+
+  it("cor por trecho só com hex válido", () => {
+    expect(one("[cor=#ff0000]oi[/cor]")).toEqual([{ type: "color", text: "oi", color: "#ff0000" }]);
+    expect(one("[cor=red]oi[/cor]")).toEqual([{ type: "text", text: "[cor=red]oi[/cor]" }]);
+    expect(one("[cor=#ff0000;x:y]oi[/cor]")[0].type).toBe("text");
+  });
+
+  it("link aceita só https", () => {
+    expect(one("[veja](https://exemplo.com/a)")).toEqual([{ type: "link", text: "veja", href: "https://exemplo.com/a" }]);
+    for (const bad of ["[x](http://exemplo.com)", "[x](javascript:alert(1))", "[x](data:text/html,a)", "[x](//exemplo.com)"]) {
+      expect(one(bad).every((n) => n.type === "text")).toBe(true);
+    }
+  });
+
+  it("link com usuário e senha é recusado", () => {
+    expect(one("[x](https://user:pw@exemplo.com)").every((n) => n.type === "text")).toBe(true);
+  });
+
+  it("aninha formatações", () => {
+    const [node] = one("**++x++**");
+    expect(node).toMatchObject({ type: "strong", children: [{ type: "underline", text: "x" }] });
+  });
+
+  it("HTML dentro das marcas continua texto", () => {
+    expect(one('[<img src=x onerror=1>](https://a.com)')[0]).toMatchObject({ type: "link", text: "<img src=x onerror=1>" });
+    expect(one("++<b>x</b>++")[0]).toMatchObject({ type: "underline", text: "<b>x</b>" });
+  });
+});

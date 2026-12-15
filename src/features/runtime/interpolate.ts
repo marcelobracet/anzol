@@ -7,7 +7,8 @@ export type InterpolationContext = {
   lead?: { firstName?: string };
 };
 
-const VARIABLE = /\{\{\s*([a-zA-Z]+)\.([a-zA-Z0-9_-]+)\s*\}\}/g;
+// {{escopo.chave}} ou {{escopo.chave|texto reserva}} (a reserva vale quando o dado falta).
+const VARIABLE = /\{\{\s*([a-zA-Z]+)\.([a-zA-Z0-9_-]+)\s*(?:\|([^{}]*))?\}\}/g;
 
 function answerLabels(stepId: string, ctx: InterpolationContext): string {
   const step = ctx.steps.find((s) => s.id === stepId);
@@ -19,11 +20,13 @@ function answerLabels(stepId: string, ctx: InterpolationContext): string {
     .join(", ");
 }
 
-// Variáveis suportadas: {{answer.<stepId>}} e {{lead.firstName}}. O resto vira vazio.
+// Variáveis suportadas: {{answer.<stepId>}} e {{lead.firstName}}, com reserva opcional ({{lead.firstName|amiga}}).
+// Sem dado e sem reserva, vira vazio.
 export function interpolate(text: string, ctx: InterpolationContext): string {
-  return text.replace(VARIABLE, (_, scope: string, key: string) => {
-    if (scope === "answer") return answerLabels(key, ctx);
-    if (scope === "lead" && key === "firstName") return ctx.lead?.firstName ?? "";
-    return "";
+  return text.replace(VARIABLE, (_, scope: string, key: string, fallback?: string) => {
+    let value = "";
+    if (scope === "answer") value = answerLabels(key, ctx);
+    else if (scope === "lead" && key === "firstName") value = ctx.lead?.firstName ?? "";
+    return value.trim() !== "" ? value : (fallback?.trim() ?? "");
   });
 }
