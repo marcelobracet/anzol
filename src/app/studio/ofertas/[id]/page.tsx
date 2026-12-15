@@ -89,7 +89,7 @@ function Coletando({ oferta, titulo, sessaoExpirou }: { oferta: OfertaDetalhe; t
           <button type="submit" className={BTN}>Cancelar</button>
         </form>
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(300px,26vw,380px)]">
         <section className={PAINEL} aria-label="Passos da coleta">
           <ol className="m-0 list-none p-0">
             {PASSOS.map((p, i) => (
@@ -161,7 +161,7 @@ function Ficha({ oferta, titulo }: { oferta: OfertaDetalhe; titulo: string }) {
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_clamp(300px,25vw,360px)]">
         <div className="grid gap-4">
           {ordem.length === 0 && <p className="text-sm text-muted-foreground">Nenhum arquivo registrado.</p>}
           {ordem.map((pasta) => {

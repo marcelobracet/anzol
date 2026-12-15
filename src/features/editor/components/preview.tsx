@@ -7,7 +7,10 @@ import { playableSteps } from "@/features/runtime/engine";
 import { fontClassName } from "@/features/runtime/fonts";
 import { themeStyle } from "@/features/runtime/theme";
 import type { BlocksStep } from "@/features/steps/blocks/schema";
+import { useFitScale } from "../use-fit-scale";
 import { BlocksCanvas } from "./blocks-canvas";
+
+const FRAME = { width: 375, height: 740 };
 
 type Props = {
   document: QuizDocument;
@@ -25,14 +28,28 @@ type Props = {
 };
 
 // Mesmo player do runtime, numa moldura de celular. Trocar de step reinicia o preview nele.
-export function Preview({ document: doc, selectedId, cloudName, bunnyHost, locale, resetKey, blocks }: Props) {
+export function Preview({
+  document: doc,
+  selectedId,
+  cloudName,
+  bunnyHost,
+  locale,
+  resetKey,
+  blocks,
+}: Props) {
+  const { ref: areaRef, scale } = useFitScale<HTMLDivElement>(FRAME);
   const selected = doc.steps.find((s) => s.id === selectedId);
   const [mode, setMode] = useState<"build" | "play">("build");
   const building = blocks && selected?.type === "blocks" && mode === "build";
   // A posição entra na key: reordenar reinicia o preview no step selecionado.
-  const position = doc.steps.filter((s) => !s.hidden).findIndex((s) => s.id === selectedId);
+  const position = doc.steps
+    .filter((s) => !s.hidden)
+    .findIndex((s) => s.id === selectedId);
   const playable = playableSteps(doc);
-  const at = Math.max(0, playable.findIndex((s) => s.id === selectedId));
+  const at = Math.max(
+    0,
+    playable.findIndex((s) => s.id === selectedId),
+  );
   const chrome = {
     logo: doc.theme.logo,
     showProgress: doc.settings.showProgress,
@@ -40,9 +57,13 @@ export function Preview({ document: doc, selectedId, cloudName, bunnyHost, local
     canGoBack: doc.settings.allowBack && at > 0,
   };
   return (
-    <div className="flex w-full flex-col items-center gap-2">
+    <div className="flex h-full min-h-0 w-full flex-col items-center gap-2">
       {blocks && selected?.type === "blocks" && (
-        <div role="radiogroup" aria-label="Modo da prévia" className="flex rounded-lg border bg-background p-0.5 text-xs font-medium">
+        <div
+          role="radiogroup"
+          aria-label="Modo da prévia"
+          className="flex rounded-lg border bg-background p-0.5 text-xs font-medium"
+        >
           {(
             [
               ["build", "Montar"],
@@ -63,17 +84,51 @@ export function Preview({ document: doc, selectedId, cloudName, bunnyHost, local
         </div>
       )}
       <div
-        data-preview-scroll
-        style={themeStyle(doc.theme)}
-        className={`${fontClassName(doc.theme.font)} relative h-[clamp(640px,calc(100dvh-12rem),740px)] w-full shrink-0 max-w-[375px] overflow-y-auto rounded-[2rem] border-[8px] border-zinc-900 sm:rounded-[2.5rem] sm:border-[10px] lg:h-[clamp(640px,calc(100dvh-14rem),740px)] dark:border-zinc-700 bg-[var(--q-bg)] text-[var(--q-text)] shadow-xl`}
+        ref={areaRef}
+        className="flex min-h-0 w-full flex-1 items-start justify-center"
       >
-        {building && selected?.type === "blocks" ? (
-          <BlocksCanvas step={selected} steps={doc.steps} cloudName={cloudName} chrome={chrome} {...blocks} />
-        ) : (
-          <QuizPlayer key={`${selectedId}-${position}-${resetKey}`} document={doc} cloudName={cloudName} bunnyHost={bunnyHost} locale={locale} initialStepId={selectedId ?? undefined} embedded />
-        )}
+        <div
+          className="relative shrink-0"
+          style={{ width: FRAME.width * scale, height: FRAME.height * scale }}
+        >
+          <div
+            data-preview-scroll
+            style={{
+              ...themeStyle(doc.theme),
+              width: FRAME.width,
+              height: FRAME.height,
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+            }}
+            className={`${fontClassName(doc.theme.font)} absolute top-0 left-0 overflow-y-auto rounded-[2rem] border-[8px] border-zinc-900 sm:rounded-[2.5rem] sm:border-[10px] dark:border-zinc-700 bg-[var(--q-bg)] text-[var(--q-text)] shadow-xl`}
+          >
+            {building && selected?.type === "blocks" ? (
+              <BlocksCanvas
+                step={selected}
+                steps={doc.steps}
+                cloudName={cloudName}
+                chrome={chrome}
+                {...blocks}
+              />
+            ) : (
+              <QuizPlayer
+                key={`${selectedId}-${position}-${resetKey}`}
+                document={doc}
+                cloudName={cloudName}
+                bunnyHost={bunnyHost}
+                locale={locale}
+                initialStepId={selectedId ?? undefined}
+                embedded
+              />
+            )}
+          </div>
+        </div>
       </div>
-      {selected?.hidden && <p className="text-xs text-warning">Este step está oculto e não aparece no quiz.</p>}
+      {selected?.hidden && (
+        <p className="text-xs text-warning">
+          Este step está oculto e não aparece no quiz.
+        </p>
+      )}
     </div>
   );
 }
