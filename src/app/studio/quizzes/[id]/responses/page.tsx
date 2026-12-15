@@ -203,7 +203,7 @@ function PeopleView({
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nenhuma resposta no período{search ? " para essa busca" : ""}.</p>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(280px,24vw,340px)]">
           <div className="overflow-hidden rounded-2xl border bg-card">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] border-collapse text-sm">

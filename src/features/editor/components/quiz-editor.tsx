@@ -1,7 +1,15 @@
 "use client";
 
-import { Eye, ListOrdered, Paintbrush, Pencil, ShoppingCart } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  Eye,
+  ListOrdered,
+  Paintbrush,
+  Pencil,
+  PanelRightClose,
+  PanelRightOpen,
+  ShoppingCart,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import type { Step } from "@/features/steps/schema";
 import {
@@ -26,7 +34,14 @@ import { PublishButton } from "./publish-button";
 import { StepList } from "./step-list";
 
 type Props = {
-  quiz: { id: string; name: string; locale: string; status: string; draftDocument: QuizDocument; draftRevision: number };
+  quiz: {
+    id: string;
+    name: string;
+    locale: string;
+    status: string;
+    draftDocument: QuizDocument;
+    draftRevision: number;
+  };
   nextVersion: number;
   liveUrl: string | null;
   cloudName?: string;
@@ -39,21 +54,45 @@ const MOBILE_TABS: { value: MobilePane; label: string; Icon: typeof Eye }[] = [
   { value: "edit", label: "Editar", Icon: Pencil },
   { value: "preview", label: "Prévia", Icon: Eye },
 ];
-const navLink = "flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground";
+const navLink =
+  "flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground";
 const sideButton = (active: boolean) =>
   `flex min-w-0 items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-left text-sm hover:bg-muted ${active ? "border-primary ring-1 ring-primary" : ""}`;
 
-const STATUS_TEXT = { pending: "Alterações pendentes…", saving: "Salvando…", saved: "Salvo · rascunho", error: "Erro ao salvar" } as const;
+const STATUS_TEXT = {
+  pending: "Alterações pendentes…",
+  saving: "Salvando…",
+  saved: "Salvo · rascunho",
+  error: "Erro ao salvar",
+} as const;
 
-export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }: Props) {
+export function QuizEditor({
+  quiz,
+  nextVersion,
+  liveUrl,
+  cloudName,
+  bunnyHost,
+}: Props) {
   const [doc, setDoc] = useState(quiz.draftDocument);
-  const [selectedId, setSelectedId] = useState<string | null>(doc.steps[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    doc.steps[0]?.id ?? null,
+  );
   const [panel, setPanel] = useState<"step" | "theme" | "offers">("step");
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   // Abaixo de lg só um painel aparece por vez; no desktop os três ficam lado a lado.
   const [pane, setPane] = useState<MobilePane>("steps");
-  const showPane = (target: MobilePane) => (pane === target ? "flex" : "hidden lg:flex");
+  const showPane = (target: MobilePane) =>
+    pane === target ? "flex" : "hidden lg:flex";
+  // Entre lg e 2xl o painel de edição vira gaveta à direita; em 2xl+ fica fixo.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && setDrawerOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
   const autosave = useAutosave(quiz.id, quiz.draftRevision);
 
   const issues = useMemo(() => issuesByStep(doc), [doc]);
@@ -69,15 +108,21 @@ export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }:
   const openPanel = (next: "theme" | "offers") => {
     setPanel(next);
     setPane("edit");
+    setDrawerOpen(true);
   };
   const select = (id: string) => {
     setSelectedId(id);
     setPanel("step");
     setPane("edit");
+    setDrawerOpen(true);
     setResetKey((k) => k + 1);
   };
 
-  const statusText = !valid ? "Corrija os campos para salvar" : autosave.status === "error" ? autosave.error : STATUS_TEXT[autosave.status];
+  const statusText = !valid
+    ? "Corrija os campos para salvar"
+    : autosave.status === "error"
+      ? autosave.error
+      : STATUS_TEXT[autosave.status];
 
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] flex-col">
@@ -88,23 +133,67 @@ export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }:
         >
           {statusText}
         </span>
+        <button
+          type="button"
+          onClick={() => setDrawerOpen((o) => !o)}
+          aria-expanded={drawerOpen}
+          aria-controls="editor-edit-panel"
+          className={`${navLink} hidden lg:max-2xl:flex`}
+        >
+          {drawerOpen ? (
+            <PanelRightClose className="size-4" />
+          ) : (
+            <PanelRightOpen className="size-4" />
+          )}
+          {drawerOpen ? "Fechar edição" : "Abrir edição"}
+        </button>
         {liveUrl && (
-          <a href={liveUrl} target="_blank" rel="noreferrer" className={navLink}>
+          <a
+            href={liveUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={navLink}
+          >
             Ver no ar ↗
           </a>
         )}
-        <PublishButton quizId={quiz.id} document={doc} draftValid={valid} flush={autosave.flush} revision={autosave.revision} nextVersion={nextVersion} onSelectStep={select} onOpenPanel={openPanel} />
+        <PublishButton
+          quizId={quiz.id}
+          document={doc}
+          draftValid={valid}
+          flush={autosave.flush}
+          revision={autosave.revision}
+          nextVersion={nextVersion}
+          onSelectStep={select}
+          onOpenPanel={openPanel}
+        />
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(240px,280px)_minmax(0,1fr)_minmax(340px,400px)]">
-        <aside className={`${showPane("steps")} min-h-0 min-w-0 flex-col gap-3 overflow-y-auto bg-muted/30 p-3 lg:border-r`}>
-          <button type="button" onClick={() => openPanel("theme")} className={sideButton(panel === "theme")}>
-            <Paintbrush className="size-4 shrink-0" /> <span className="truncate">Tema, navegação e Pixel</span>
-            {issues._doc?.some((i) => i.path[0] !== "offers") && <span className="text-destructive">●</span>}
+      <div className="relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[clamp(220px,18vw,280px)_minmax(0,1fr)] 2xl:grid-cols-[clamp(220px,18vw,280px)_minmax(0,1fr)_clamp(300px,24vw,400px)]">
+        <aside
+          className={`${showPane("steps")} min-h-0 min-w-0 flex-col gap-3 overflow-y-auto bg-muted/30 p-3 lg:border-r`}
+        >
+          <button
+            type="button"
+            onClick={() => openPanel("theme")}
+            className={sideButton(panel === "theme")}
+          >
+            <Paintbrush className="size-4 shrink-0" />{" "}
+            <span className="truncate">Tema, navegação e Pixel</span>
+            {issues._doc?.some((i) => i.path[0] !== "offers") && (
+              <span className="text-destructive">●</span>
+            )}
           </button>
-          <button type="button" onClick={() => openPanel("offers")} className={sideButton(panel === "offers")}>
-            <ShoppingCart className="size-4 shrink-0" /> <span className="truncate">Ofertas ({doc.offers.length})</span>
-            {issues._doc?.some((i) => i.path[0] === "offers") && <span className="text-destructive">●</span>}
+          <button
+            type="button"
+            onClick={() => openPanel("offers")}
+            className={sideButton(panel === "offers")}
+          >
+            <ShoppingCart className="size-4 shrink-0" />{" "}
+            <span className="truncate">Ofertas ({doc.offers.length})</span>
+            {issues._doc?.some((i) => i.path[0] === "offers") && (
+              <span className="text-destructive">●</span>
+            )}
           </button>
           <StepList
             steps={doc.steps}
@@ -133,7 +222,9 @@ export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }:
           />
         </aside>
 
-        <section className={`${showPane("preview")} min-h-0 min-w-0 justify-center overflow-y-auto bg-muted/50 p-3 sm:p-6`}>
+        <section
+          className={`${showPane("preview")} min-h-0 min-w-0 justify-center overflow-y-auto bg-muted/50 p-3 sm:p-6`}
+        >
           <Preview
             document={doc}
             selectedId={selectedId}
@@ -152,7 +243,10 @@ export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }:
           />
         </section>
 
-        <aside className={`${showPane("edit")} min-h-0 min-w-0 flex-col overflow-y-auto bg-background p-4 lg:border-l`}>
+        <aside
+          id="editor-edit-panel"
+          className={`${showPane("edit")} min-h-0 min-w-0 flex-col overflow-y-auto bg-background p-4 lg:border-l lg:max-2xl:absolute lg:max-2xl:inset-y-0 lg:max-2xl:right-0 lg:max-2xl:z-30 lg:max-2xl:w-[min(400px,90vw)] lg:max-2xl:shadow-2xl lg:max-2xl:transition-transform ${drawerOpen ? "" : "lg:max-2xl:invisible lg:max-2xl:translate-x-full"}`}
+        >
           {panel === "offers" ? (
             <OffersForm
               offers={doc.offers}
@@ -174,14 +268,29 @@ export function QuizEditor({ quiz, nextVersion, liveUrl, cloudName, bunnyHost }:
               onTracking={(tracking) => update({ ...doc, tracking })}
             />
           ) : selected ? (
-            <StepForm step={selected} issues={issues[selected.id]} cloudName={cloudName} offers={doc.offers} quizId={quiz.id} steps={doc.steps} activeBlockId={activeBlockId} onActiveBlock={setActiveBlockId} onChange={(step: Step) => update(replaceStep(doc, step))} />
+            <StepForm
+              step={selected}
+              issues={issues[selected.id]}
+              cloudName={cloudName}
+              offers={doc.offers}
+              quizId={quiz.id}
+              steps={doc.steps}
+              activeBlockId={activeBlockId}
+              onActiveBlock={setActiveBlockId}
+              onChange={(step: Step) => update(replaceStep(doc, step))}
+            />
           ) : (
-            <p className="text-sm text-muted-foreground">Selecione uma etapa.</p>
+            <p className="text-sm text-muted-foreground">
+              Selecione uma etapa.
+            </p>
           )}
         </aside>
       </div>
 
-      <nav className="grid shrink-0 grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Painéis do editor">
+      <nav
+        className="grid shrink-0 grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+        aria-label="Painéis do editor"
+      >
         {MOBILE_TABS.map(({ value, label, Icon }) => (
           <button
             key={value}
