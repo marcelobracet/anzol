@@ -124,6 +124,12 @@ export default async function StudioHome({
           />
         </form>
         <Link
+          href="/importar"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl border bg-card px-3.5 text-sm font-semibold hover:bg-muted"
+        >
+          Importar funil
+        </Link>
+        <Link
           href={hrefWith({ novo: true })}
           className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
         >

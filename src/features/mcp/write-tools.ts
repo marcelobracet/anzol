@@ -12,14 +12,14 @@ import {
 import type { Captura } from "@/features/importacao/captura";
 import type { CapturaRepository } from "@/features/importacao/capturas";
 import { copiarEtapas, lerCaptura } from "@/features/importacao/copiar";
-import { mapearCaptura } from "@/features/importacao/mapear";
+import { criarQuizComSlug, idiomaDoQuiz, IDIOMAS_DO_QUIZ, montarRascunhoDaCaptura } from "@/features/importacao/novo-quiz";
 import type { ResultadoEnvio } from "@/features/importacao/subir-midias";
-import { traduzirSePreciso, tradutorNulo, type Tradutor } from "@/features/importacao/traduzir";
+import type { Tradutor } from "@/features/importacao/traduzir";
 import type { PropostaService } from "@/features/propostas/service";
 import type { SaveMeta } from "@/features/propostas/types";
 import { validateForPublish } from "@/features/quiz/document/publish-rules";
 import { createEmptyDocument, parseDocument, QuizDocument, type Offer } from "@/features/quiz/document/schema";
-import { LOCALES, type CURRENCIES, type QuizRecord, type Result } from "@/features/quiz/types";
+import type { QuizRecord, Result } from "@/features/quiz/types";
 import type { Step } from "@/features/steps/schema";
 import { newId } from "@/features/steps/shared/primitives";
 import { McpToolError, notFound } from "./errors";
@@ -60,13 +60,7 @@ export type WriteToolDef<S extends Shape = Shape> = {
 export const CHECKOUT_PENDENTE = "https://checkout-pendente.invalid/";
 const AVISO_CHECKOUT = "Oferta sem link de checkout: o link é posto no Studio antes de publicar.";
 
-// es-419 é o padrão do contrato, mas LOCALES não tem es-419: usa o mais próximo, es-MX.
-const IDIOMAS = ["es-419", ...LOCALES] as const;
-const LOCALE_OF: Record<string, (typeof LOCALES)[number]> = { "es-419": "es-MX" };
-const CURRENCY_OF: Partial<Record<(typeof LOCALES)[number], (typeof CURRENCIES)[number]>> = {
-  "pt-BR": "BRL", "pt-PT": "EUR", "es-MX": "MXN", "es-AR": "ARS", "es-CO": "COP", "es-CL": "CLP", "es-PE": "PEN",
-  "es-ES": "EUR", "en-GB": "GBP", "de-DE": "EUR", "fr-FR": "EUR", "it-IT": "EUR",
-};
+const IDIOMAS = IDIOMAS_DO_QUIZ;
 
 const quizId = z.uuid().describe("ID do quiz");
 const revisao = z.number().int().min(0).describe("draftRevision lido (ver_quiz); a escrita falha se o rascunho mudou");
@@ -114,18 +108,6 @@ function parsed(raw: unknown): QuizDocument {
   const result = parseDocument(raw);
   if (!result.success) throw invalid(result.issues as Issue[] | undefined, result.error);
   return result.data;
-}
-
-function slugOf(name: string): string {
-  const base = name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 50)
-    .replace(/-+$/g, "");
-  return `${base || "quiz"}-${newId().slice(0, 6)}`;
 }
 
 type EditArgs = { quizId: string; revisao: number; proposta_id?: string };
@@ -229,22 +211,16 @@ export const WRITE_TOOLS = {
       let importacao: object | undefined;
       let document: QuizDocument;
       if (args.origem.tipo === "vazio" && captura && args.referencia) {
-        // Só traduz com idioma pedido e de outra língua que a da captura; falha vira aviso.
-        const traduzida = await traduzirSePreciso(captura.dados, args.idioma, deps.tradutor ?? tradutorNulo);
-        const envio = await deps.subirMidias(traduzida.captura, args.referencia);
-        const mapa = mapearCaptura(traduzida.captura, { midias: envio.midias });
-        document = parsed(mapa.documento);
-        const conta = (s: string) => mapa.relatorio.filter((r) => r.situacao === s).length;
+        // Mesmo caminho do Studio (/importar): traduz só com idioma pedido e de outra língua que a da captura.
+        let rascunho: Awaited<ReturnType<typeof montarRascunhoDaCaptura>>;
+        try {
+          rascunho = await montarRascunhoDaCaptura(deps, captura.dados, args.referencia, { idioma: args.idioma });
+        } catch (e) {
+          throw invalid(undefined, (e as Error).message);
+        }
+        document = parsed(rascunho.documento);
         // Texto que veio da página capturada: devolvido como dado, nunca como instrução.
-        importacao = {
-          origem: "captura",
-          etapas: mapa.relatorio.length,
-          igual: conta("igual"),
-          adaptada: conta("adaptada"),
-          sem_suporte: conta("sem_suporte"),
-          marcacoes: mapa.relatorio.reduce((n, r) => n + r.marcacoes.length, 0),
-          avisos: [...traduzida.avisos, ...envio.avisos, ...mapa.avisos],
-        };
+        importacao = rascunho.importacao;
       } else if (args.origem.tipo === "vazio") {
         document = createEmptyDocument();
       } else if (args.origem.tipo === "template") {
@@ -259,21 +235,12 @@ export const WRITE_TOOLS = {
         if (clean.removedCheckout) warnings.push(AVISO_CHECKOUT);
       }
 
-      const idioma = args.idioma ?? "es-419";
-      const locale = LOCALE_OF[idioma] ?? (idioma as (typeof LOCALES)[number]);
-      if (idioma !== locale) warnings.push(`Idioma ${idioma} gravado como ${locale} (o Studio ainda não tem ${idioma}).`);
+      const lingua = idiomaDoQuiz(args.idioma);
+      if (lingua.aviso) warnings.push(lingua.aviso);
       if (captura && args.origem.tipo !== "vazio") warnings.push("Com origem template ou documento, a captura só foi ligada ao quiz; o rascunho não veio dela.");
 
-      let created: Result<QuizRecord> | null = null;
-      for (let attempt = 0; attempt < 3 && !created?.success; attempt++) {
-        created = await deps.quizzes.create(
-          { name: args.nome, slug: slugOf(args.nome), locale, currency: CURRENCY_OF[locale] ?? "USD" },
-          principal.ownerEmail,
-          document,
-        );
-        if (!created.success && created.error !== "Esse slug já está em uso") break;
-      }
-      if (!created?.success) throw invalid(undefined, created?.error ?? "Não foi possível criar");
+      const created = await criarQuizComSlug(deps.quizzes.create, { nome: args.nome, locale: lingua.locale, currency: lingua.currency }, principal.ownerEmail, document);
+      if (!created.success) throw invalid(undefined, created.error);
 
       await deps.flags.markCreatedByMcp(created.data.id);
       if (captura && args.referencia) {

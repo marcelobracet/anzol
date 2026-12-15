@@ -46,6 +46,7 @@ export default async function StudioLayout({ children }: LayoutProps<"/studio">)
               <nav className="flex min-w-0 items-center gap-4 sm:gap-5">
                 <Link href="/" className="shrink-0" aria-label="Anzol Studio, início"><Logo suffix="Studio" /></Link>
                 <Link href="/templates" className="text-sm text-muted-foreground hover:text-foreground">Templates</Link>
+                <Link href="/importar" className="text-sm text-muted-foreground hover:text-foreground">Importar funil</Link>
                 <Link href="/ofertas" className="text-sm text-muted-foreground hover:text-foreground">Ofertas</Link>
               </nav>
               <div className="flex min-w-0 items-center gap-3">
