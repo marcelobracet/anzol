@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import type { Theme } from "@/features/quiz/document/schema";
 import { MediaView } from "@/features/media/components/media-view";
 import { QuizButton } from "@/features/runtime/components/quiz-button";
-import { BlockView } from "@/features/steps/blocks/blocks-view";
+import { FONT_VARS } from "@/features/runtime/fonts";
+import { BlockView, isFixedBlock } from "@/features/steps/blocks/blocks-view";
 import { DRAG_MOVE, DRAG_NEW, insertBlock, moveBlockTo } from "@/features/steps/blocks/ops";
-import type { BlocksStep, BlockType } from "@/features/steps/blocks/schema";
+import type { Block, BlocksStep, BlockType } from "@/features/steps/blocks/schema";
 import { newBlock } from "@/features/steps/blocks/templates";
 import type { Step } from "@/features/steps/schema";
+import { FixedImage } from "./fixed-image";
 
 type Props = {
   step: BlocksStep;
@@ -27,7 +29,16 @@ const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_NEW) || e.d
 export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome }: Props) {
   const [over, setOver] = useState<number | null>(null);
   const blocks = step.blocks;
-  const ctx = { steps, answers: {} };
+  const areaRef = useRef<HTMLDivElement>(null);
+  // "Simular resposta": escolhe o que a pessoa respondeu para ver a variação de cada bloco.
+  const [sim, setSim] = useState<Record<string, string>>({});
+  const answers = Object.fromEntries(Object.entries(sim).filter(([, optionId]) => optionId).map(([stepId, optionId]) => [stepId, [optionId]]));
+  const ctx = { steps, answers };
+  const simulated = steps.filter(
+    (s): s is Extract<Step, { type: "question" }> =>
+      s.type === "question" && blocks.some((b) => ("variants" in b && b.variants?.some((v) => v.stepId === s.id)) || (b.type === "answerCard" && b.questionId === s.id)),
+  );
+  const updateBlock = (next: Block) => onChange({ ...step, blocks: blocks.map((b) => (b.id === next.id ? next : b)) });
 
   const drop = (index: number) => (e: DragEvent) => {
     e.preventDefault();
@@ -61,7 +72,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
   );
 
   return (
-    <div className="flex min-h-full flex-col px-4 pb-4" onDragEnd={() => setOver(null)}>
+    <div className="flex min-h-full flex-col px-4 pb-4" style={FONT_VARS} onDragEnd={() => setOver(null)}>
       {chrome && (
         <div aria-hidden className="pointer-events-none">
           <div className="flex h-14 items-center gap-3">
@@ -82,12 +93,35 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
           )}
         </div>
       )}
+      {simulated.length > 0 && (
+        <div className="mt-3 grid gap-1.5 rounded-lg border border-dashed border-current/30 p-2 text-[11px]">
+          <span className="font-semibold">Simular resposta</span>
+          {simulated.map((q) => (
+            <label key={q.id} className="grid gap-0.5">
+              <span className="truncate opacity-70">{q.name}</span>
+              <select
+                value={sim[q.id] ?? ""}
+                onChange={(e) => setSim({ ...sim, [q.id]: e.target.value })}
+                className="rounded border border-current/30 bg-transparent px-1.5 py-1 text-[11px]"
+              >
+                <option value="">Sem resposta</option>
+                {q.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
       <div className="pt-6" />
       {blocks.length === 0 && (
         <p className="rounded-[var(--q-radius)] border border-dashed border-current/30 p-4 text-center text-sm opacity-70">
           Arraste blocos do painel para cá
         </p>
       )}
+      <div ref={areaRef} className="relative flex flex-1 flex-col">
       {blocks.map((block, i) => {
         const active = block.id === activeBlockId;
         return [
@@ -123,6 +157,10 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
                 <div className="flex h-16 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
                   Áudio do WhatsApp: envie o áudio no painel
                 </div>
+              ) : isFixedBlock(block) ? (
+                <div className="flex h-10 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-xs opacity-70">
+                  📌 Imagem fixa: arraste direto na tela
+                </div>
               ) : (
                 <BlockView block={block} ctx={ctx} cloudName={cloudName} />
               )}
@@ -131,6 +169,21 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
         ];
       })}
       {zone(blocks.length, true)}
+      <div className="pointer-events-none absolute inset-0 z-10">
+        {blocks.filter(isFixedBlock).map((block) => (
+          <FixedImage
+            key={block.id}
+            block={block}
+            ctx={ctx}
+            cloudName={cloudName}
+            active={block.id === activeBlockId}
+            areaRef={areaRef}
+            onSelect={() => onActiveBlock(block.id)}
+            onUpdate={updateBlock}
+          />
+        ))}
+      </div>
+      </div>
       <QuizButton tabIndex={-1} className="pointer-events-none mt-2">{step.ctaLabel}</QuizButton>
     </div>
   );

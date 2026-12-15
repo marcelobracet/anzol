@@ -9,6 +9,9 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts"],
     server: { deps: { inline: ["server-only"] } },
-    alias: { "server-only": fileURLToPath(new URL("./src/test/server-only-stub.ts", import.meta.url)) },
+    alias: {
+      "server-only": fileURLToPath(new URL("./src/test/server-only-stub.ts", import.meta.url)),
+      "next/font/google": fileURLToPath(new URL("./src/test/next-font-stub.ts", import.meta.url)),
+    },
   },
 });
