@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><body><div id="app"><h1>You will be getting rid of</h1><button id="card">Double chin</button><p>Based on your data</p><p>Aging slower</p><p id="p">5%</p><button id="next">Continue</button></div><script>
+let p = 5; const t = setInterval(() => { p += 5; const e = document.getElementById("p"); if (e) e.textContent = p + "%"; if (p >= 90) clearInterval(t); }, 150);
+const nomes = ["Double chin", "Eye bags", "Saggy neck"]; let i = 0;
+document.getElementById("card").onclick = (e) => { e.target.textContent = nomes[++i % 3]; };
+document.getElementById("next").onclick = () => { document.getElementById("app").innerHTML = "<h1>End</h1>"; };
+</script></body></html>

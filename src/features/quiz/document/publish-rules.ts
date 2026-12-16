@@ -11,10 +11,18 @@ const PLAYBOOK_MARKER = /\[(?:img:[^\]]*|trocar|sem equivalente:[^\]]*)\]/i;
 
 // Olha todas as etapas, inclusive as ocultas, porque uma etapa oculta pode voltar.
 function playbookMarkerIssues(doc: QuizDocument): PublishIssue[] {
-  return doc.steps.flatMap((step) => {
+  return doc.steps.flatMap((step, i) => {
     const marker = PLAYBOOK_MARKER.exec(step.name)?.[0];
-    return marker ? [{ code: "playbook-marker", stepId: step.id, message: `Etapa ainda marcada: ${marker}` }] : [];
+    return marker ? [{ code: "playbook-marker", stepId: step.id, message: markerMessage(marker, i + 1) }] : [];
   });
+}
+
+function markerMessage(marker: string, position: number): string {
+  const detail = marker.slice(1, -1).replace(/^[^:]*:?\s*/, "");
+  const what = /^\[img/i.test(marker) ? `falta a imagem “${detail}”`
+    : /^\[trocar/i.test(marker) ? "falta trocar o conteúdo copiado"
+    : `falta adaptar “${detail}”, que o Anzol não copia`;
+  return `Etapa ${position}: ${what}. Depois de resolver, apague ${marker} do nome da etapa.`;
 }
 
 // Regras de negócio que só valem na publicação. O rascunho pode estar incompleto.

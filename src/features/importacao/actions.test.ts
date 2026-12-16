@@ -58,10 +58,10 @@ describe("enfileirarCapturaAction", () => {
     expect(fila.enfileirar).not.toHaveBeenCalled();
   });
 
-  it("campos em branco usam o padrão (es-419, 40 telas)", async () => {
+  it("campos em branco usam o padrão (es-419, 60 telas)", async () => {
     fila.enfileirar.mockResolvedValue(ID);
     await expect(enfileirarCapturaAction(null, form({ url: "https://exemplo.com/q", idioma: "", nome: "", maxTelas: "" }))).rejects.toThrow("REDIRECT");
-    expect(fila.enfileirar.mock.calls[0][0]).toMatchObject({ idioma: "es-419", nomeInterno: null, limites: { maxTelas: 40, maxCaminhos: 200, maxArquivoMb: 10 } });
+    expect(fila.enfileirar.mock.calls[0][0]).toMatchObject({ idioma: "es-419", nomeInterno: null, limites: { maxTelas: 60, maxCaminhos: 200, maxArquivoMb: 10 } });
   });
 });
 

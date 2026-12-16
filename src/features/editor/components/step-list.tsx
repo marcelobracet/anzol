@@ -92,7 +92,8 @@ function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
           </span>
         </span>
       </button>
-      <span className="flex [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100">
+      {/* Com mouse, os botões só ocupam espaço no hover ou no foco: invisíveis, eles cortavam o nome da etapa. */}
+      <span className="flex [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:w-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:w-auto [@media(hover:hover)]:group-focus-within:opacity-100">
         <button type="button" className={icon} onClick={() => actions.onToggleHidden(step.id)} aria-label={step.hidden ? "Mostrar" : "Ocultar"}>
           {step.hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
         </button>

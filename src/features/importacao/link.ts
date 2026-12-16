@@ -12,7 +12,7 @@ export const IDIOMAS_IMPORTACAO = [
 ] as const;
 export const IDIOMAS_VALIDOS: ReadonlySet<string> = new Set(IDIOMAS_IMPORTACAO.map((i) => i.valor));
 
-export const LIMITES_PADRAO = { maxTelas: 40, maxCaminhos: 200, maxArquivoMb: 10 } as const;
+export const LIMITES_PADRAO = { maxTelas: 60, maxCaminhos: 200, maxArquivoMb: 10 } as const;
 const TETO = { maxTelas: 60, maxCaminhos: 500, maxArquivoMb: 50 } as const;
 export type LimitesCaptura = { maxTelas: number; maxCaminhos: number; maxArquivoMb: number };
 

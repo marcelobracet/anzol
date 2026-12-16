@@ -24,6 +24,8 @@ export interface Opcoes {
   esperaTransicaoMs?: number;
   /** Quanto esperar a tela de "resposta certa/errada" (mesma pergunta, mesmos botões) dar lugar à próxima. */
   esperaFeedbackMs?: number;
+  /** Tempo para explorar os desvios depois de percorrer o caminho principal até o fim. */
+  maxTempoDesviosMs?: number;
 }
 
 export class CapturaCancelada extends Error {
@@ -35,7 +37,8 @@ class ErroAoCapturarTela extends Error {
   constructor(causa: unknown) { super(`falha ao gravar a tela: ${(causa as Error)?.message ?? causa}`); this.name = "ErroAoCapturarTela"; }
 }
 
-interface Acao { tipo: "opcao" | "continuar" | "formulario"; indice: number; rotulo: string }
+/** `marcar`: em pergunta de múltipla escolha, a opção marcada antes de clicar no botão de avançar. */
+interface Acao { tipo: "opcao" | "continuar" | "formulario"; indice: number; rotulo: string; marcar?: { indice: number; rotulo: string }; /** Tela de carregamento com porcentagem: não clica, espera passar. */ esperar?: true }
 type Estado = Extracao & { id: string };
 
 /**
@@ -57,6 +60,30 @@ const DADO_PESSOAL = /mail|tel|phone|whats|celular|nome|name|cpf|cnpj|document|c
 const pedeDadoPessoal = (campos: { tipo: string; nome: string; placeholder: string }[]) =>
   campos.some((c) => DADO_PESSOAL.test(`${c.tipo} ${c.nome} ${c.placeholder}`.toLowerCase()));
 
+const AVANCAR = /^\W*(next|continue|continuar|siguiente|pr[oó]xim[oa]|avan[cç]ar|prosseguir|seguir|confirmar?|submit|done|listo|pronto|weiter|suivant|continuer|avanti|continua)\b/i;
+
+/** Botão que volta no funil ou não tem nome (ícone): fica fora do caminho principal. */
+const VOLTAR = /^\W*(back|voltar|volver|atr[aá]s|anterior|previous|zur[uü]ck|retour|indietro)?\W*$/i;
+
+/** Texto que é só uma porcentagem ("38%"), típico de tela "analisando seu perfil". */
+const porcentagem = (e: Extracao) => e.textos.find((t) => /^\d{1,3}\s*%$/.test(t.trim())) ?? null;
+
+const botaoAvancar = (e: Extracao) => e.clicaveis.find((c) => AVANCAR.test(c.rotulo));
+
+/**
+ * Mesma tela com outro quadro de carrossel ou contador: continua na mesma URL, com a mesma pergunta e o mesmo
+ * botão de avançar. Perguntas sem botão de avançar ficam de fora, porque nelas trocar o conteúdo é progresso.
+ */
+function variacao(a: Extracao, b: Extracao): boolean {
+  const ba = botaoAvancar(a); const bb = botaoAvancar(b);
+  if (!ba || !bb || ba.rotulo !== bb.rotulo || a.campos.length || b.campos.length) return false;
+  const norm = (e: Extracao) => e.textos.map((t) => t.replace(/\d+\s*%/g, "%").trim()).filter((t) => t && t !== ba.rotulo);
+  const ta = norm(a); const tb = new Set(norm(b));
+  // O texto mais longo costuma ser a pergunta: cabeçalho e rodapé iguais não bastam.
+  const maior = ta.reduce((m, t) => (t.length > m.length ? t : m), "");
+  return maior !== "" && tb.has(ta[0]) && tb.has(maior) && ta.filter((t) => tb.has(t)).length / ta.length >= 0.6;
+}
+
 /** Valor neutro para campos do próprio quiz (idade, peso, altura...), nunca para dado pessoal. */
 function valorFalso(c: { tipo: string; nome: string; placeholder: string }): string {
   const k = `${c.tipo} ${c.nome} ${c.placeholder}`.toLowerCase();
@@ -65,7 +92,8 @@ function valorFalso(c: { tipo: string; nome: string; placeholder: string }): str
 }
 
 export async function capturar(o: Opcoes): Promise<Captura> {
-  const maxTelas = o.maxTelas ?? 40;
+  const maxTelas = o.maxTelas ?? 60;
+  const maxTempoDesviosMs = o.maxTempoDesviosMs ?? 10 * 60_000;
   const maxCaminhos = o.maxCaminhos ?? 200;
   const maxArquivoMb = o.maxArquivoMb ?? 10;
   const esperaTransicaoMs = o.esperaTransicaoMs ?? 10_000;
@@ -138,6 +166,21 @@ export async function capturar(o: Opcoes): Promise<Captura> {
      * Abre o funil do zero. Muitos quizzes guardam o progresso em cookie ou localStorage e, sem limpar,
      * a segunda visita retoma da última pergunta em vez de começar do início.
      */
+    /** Contadores que sobem sozinhos (barras, "84% suitable"): espera pararem, senão cada número vira uma tela. */
+    const assentar = async (e: Estado): Promise<Estado> => {
+      const numeros = (x: Extracao) => x.textos.filter((t) => /\d\s*%/.test(t)).join("¦");
+      if (!botaoAvancar(e) || !numeros(e)) return e;
+      const limite = Date.now() + 12_000;
+      let mudou = Date.now();
+      while (Date.now() < limite && Date.now() - mudou < 1_200) {
+        checarSinal();
+        await page.waitForTimeout(300);
+        const agora = await estadoAtual();
+        if (numeros(agora) !== numeros(e)) mudou = Date.now();
+        e = agora;
+      }
+      return e;
+    };
     const abrirInicio = async (): Promise<Estado> => {
       await ctx.clearCookies();
       await carregar();
@@ -150,7 +193,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       return aguardarEstavel(await estadoAtual(), Date.now() + esperaTransicaoMs);
     };
 
-    const inicio = await abrirInicio();
+    const inicio = await assentar(await abrirInicio());
 
     // 1. Definição do funil (fonte principal quando existe)
     let fonte: Captura["fonte"] = null;
@@ -204,7 +247,7 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       }
     };
 
-    const clicar = async (a: Acao, e: Estado) => {
+    const clicar = async (a: { indice: number; rotulo: string }, e: Estado) => {
       const c = e.clicaveis.find((x) => x.rotulo === a.rotulo) ?? e.clicaveis.find((x) => x.indice === a.indice);
       if (!c) throw new Error(`elemento "${a.rotulo}" não encontrado`);
       await page.locator(SEL_CLICAVEL).nth(c.indice).click({ timeout: 5000, force: true }) /* botões com animação infinita nunca ficam "estáveis" */;
@@ -218,12 +261,21 @@ export async function capturar(o: Opcoes): Promise<Captura> {
           else await alvo.fill(valorFalso(c));
         }
       }
+      if (a.marcar) {
+        await clicar(a.marcar, e);
+        await page.waitForTimeout(400); // o botão de avançar costuma só habilitar depois da marcação
+        e = await estadoAtual();
+      }
       await clicar(a, e);
     };
     const botoes = (e: Estado) => e.clicaveis.map((c) => c.rotulo).join("¦") + "##" + e.campos.map((c) => c.nome + c.tipo).join("¦");
     /** Mesma pergunta com outro visual: o quiz marcou a resposta como certa/errada e ainda vai avançar sozinho. */
     const mesmaPergunta = (a: Estado, b: Estado) => a.titulo === b.titulo && botoes(a) === botoes(b);
     const aguardarMudanca = async (antes: Estado, urlAntes: string): Promise<Estado> => {
+      const depois = await assentar(await aguardarTroca(antes, urlAntes));
+      return depois.id !== antes.id && page.url() === urlAntes && variacao(antes, depois) ? { ...depois, id: antes.id } : depois;
+    };
+    const aguardarTroca = async (antes: Estado, urlAntes: string): Promise<Estado> => {
       await page.waitForLoadState("domcontentloaded").catch(() => {});
       const comeco = Date.now();
       let atual = await estadoAtual();
@@ -239,9 +291,35 @@ export async function capturar(o: Opcoes): Promise<Captura> {
       if (checkoutNaAcao) return atual;
       return aguardarEstavel(atual, Math.max(comeco + esperaTransicaoMs, Date.now() + 2000));
     };
+    /** A porcentagem anda sozinha? (Uma estatística parada, como "93%", não é carregamento.) */
+    const carregando = async (e: Estado): Promise<boolean> => {
+      const antes = porcentagem(e);
+      if (!antes) return false;
+      for (let i = 0; i < 6; i++) {
+        await page.waitForTimeout(400);
+        const agora = porcentagem(await estadoAtual());
+        if (agora !== antes) return true;
+      }
+      return false;
+    };
+    /** Espera o carregamento sumir, ou parar (100% com botão, pergunta no meio), por até 90 s. */
+    const aguardarCarga = async (): Promise<Estado> => {
+      const limite = Date.now() + 90_000;
+      let e = await estadoAtual();
+      let ultimo = porcentagem(e); let mudou = Date.now();
+      while (ultimo && Date.now() < limite && Date.now() - mudou < 6_000) {
+        checarSinal();
+        await page.waitForTimeout(400);
+        e = await estadoAtual();
+        const agora = porcentagem(e);
+        if (agora !== ultimo) { ultimo = agora; mudou = Date.now(); }
+      }
+      return assentar(await aguardarEstavel(e, Date.now() + esperaTransicaoMs));
+    };
     const reproduzir = async (caminho: Acao[]): Promise<Estado> => {
-      let e = await abrirInicio();
+      let e = await assentar(await abrirInicio());
       for (const a of caminho) {
+        if (a.esperar) { e = await aguardarCarga(); continue; }
         const urlAntes = page.url();
         await executar(a, e);
         e = await aguardarMudanca(e, urlAntes);
@@ -251,76 +329,169 @@ export async function capturar(o: Opcoes): Promise<Captura> {
 
     await registrar(inicio);
     caminhos.set(inicio.id, []);
+    const veioDe = new Map<string, string>();
+    const ehAnterior = (alvo: string, de: string) => {
+      for (let t = veioDe.get(de); t; t = veioDe.get(t)) if (t === alvo) return true;
+      return false;
+    };
     const fila = [inicio.id];
     let truncou = false;
     const externos = new Set<string>();
-    const formulariosPessoais = new Set<string>();
 
+    type AcaoPossivel = Acao & { checkout?: string };
+    /** Ações possíveis numa tela, sem tentar nenhuma. `parar`: motivo de não agir nela. */
+    const acoesDe = (base: Estado): { acoes: AcaoPossivel[]; parar?: "dados-pessoais" | "sem-envio" } => {
+      if (base.campos.length > 0) {
+        // regra do playbook: parar no formulário de e-mail/telefone/pagamento sem enviar dados
+        if (pedeDadoPessoal(base.campos)) return { acoes: [], parar: "dados-pessoais" };
+        const envio = base.clicaveis.find((c) => c.tag === "button" || c.tag === "input") ?? base.clicaveis[0];
+        return envio ? { acoes: [{ tipo: "formulario", indice: envio.indice, rotulo: envio.rotulo }] } : { acoes: [], parar: "sem-envio" };
+      }
+      const navegaveis = base.clicaveis.filter((c) => {
+        if (c.href && !ehCheckout(c.href) && new URL(c.href).origin !== new URL(o.url).origin) { externos.add(dominioDe(c.href)); return false; }
+        return true;
+      });
+      return { acoes: navegaveis.map((c) => ({ tipo: navegaveis.length > 1 ? "opcao" : "continuar", indice: c.indice, rotulo: c.rotulo, checkout: c.href && ehCheckout(c.href) ? dominioDe(c.href) : undefined })) };
+    };
+    const paraCheckout = (de: string, dominio: string, a: Acao) => { // registrar que existe, nunca entrar
+      checkouts.add(dominio);
+      const nid = `checkout:${dominio}`;
+      nos.set(nid, { id: nid, tipo: "checkout", dominio });
+      arestas.push({ de, para: nid, rotulo: a.rotulo, acao: a.tipo });
+    };
+
+    // 2. Caminho principal: segue em frente a partir da tela aberta, sem recomeçar o funil a cada clique.
+    // Os cliques que não trocam a tela ficam marcados, então o "Next" da múltipla escolha avança sozinho.
+    const feitas = new Map<string, Set<string>>();
+    const cargas = new Map<string, string>(); // URL -> id da tela de carregamento já registrada
+    const semPendencia = new Set<string>(); // telas em que não sobrou nada para o passo 3
+    const chaveAcao = (a: Acao) => `${a.indice}¦${a.rotulo}`;
+    let atual: Estado | null = inicio;
+    while (atual && !truncou) {
+      const tela: Estado = atual;
+      const caminho = caminhos.get(tela.id)!;
+      const jaFeitas = new Set<string>();
+      feitas.set(tela.id, jaFeitas);
+      atual = null;
+      if (!botaoAvancar(tela) && await carregando(tela)) {
+        cargas.set(page.url(), tela.id);
+        semPendencia.add(tela.id);
+        const depois = await aguardarCarga();
+        if (depois.id === tela.id) { avisos.push(`O carregamento da tela ${tela.id} não terminou; as telas depois dele podem faltar`); break; }
+        const acao: Acao = { tipo: "continuar", indice: -1, rotulo: "(avança sozinha)", esperar: true };
+        if (!telas.has(depois.id)) {
+          if (telas.size >= maxTelas) { truncou = true; avisos.push(`Limite de ${maxTelas} telas atingido (--max-telas)`); break; }
+          await registrar(depois);
+          caminhos.set(depois.id, [...caminho, acao]);
+          veioDe.set(depois.id, tela.id);
+          fila.push(depois.id);
+          atual = depois;
+        }
+        arestas.push({ de: tela.id, para: depois.id, rotulo: acao.rotulo, acao: acao.tipo });
+        continue;
+      }
+      const { acoes, parar } = acoesDe(tela);
+      const ordem = acoes.filter((a) => !a.checkout && !VOLTAR.test(a.rotulo));
+      let marcada: Acao | undefined;
+      for (const a of ordem) {
+        checarSinal();
+        if (arestas.length >= maxCaminhos) break; // quem avisa do limite é o passo 3
+        try {
+          const urlAntes = page.url();
+          await executar(a, await estadoAtual());
+          const depois = await aguardarMudanca(tela, urlAntes);
+          jaFeitas.add(chaveAcao(a));
+          const acao: Acao = marcada && AVANCAR.test(a.rotulo) ? { ...a, tipo: "continuar", marcar: { indice: marcada.indice, rotulo: marcada.rotulo } } : a;
+          if (checkoutNaAcao) { paraCheckout(tela.id, checkoutNaAcao, acao); break; }
+          if (depois.id === tela.id) { marcada ??= a; continue; }
+          if (!telas.has(depois.id)) {
+            if (telas.size >= maxTelas) { truncou = true; avisos.push(`Limite de ${maxTelas} telas atingido (--max-telas)`); break; }
+            await registrar(depois);
+            caminhos.set(depois.id, [...caminho, acao]);
+            veioDe.set(depois.id, tela.id);
+            fila.push(depois.id);
+            atual = depois;
+          }
+          arestas.push({ de: tela.id, para: depois.id, rotulo: a.rotulo, acao: acao.tipo });
+          break;
+        } catch (err) {
+          if (fatal(err)) throw err;
+          break; // o passo 3 tenta de novo, do começo, e avisa se falhar
+        }
+      }
+      const saiu = arestas.some((x) => x.de === tela.id);
+      if (saiu && !parar && acoes.every((a) => jaFeitas.has(chaveAcao(a)) || !a.rotulo.trim())) semPendencia.add(tela.id);
+    }
+
+    // 3. Desvios: volta em cada tela e tenta o que sobrou, refazendo o caminho do começo.
+    const fimDesvios = Date.now() + maxTempoDesviosMs;
     while (fila.length && !truncou) {
       checarSinal();
       const id = fila.shift()!;
+      if (semPendencia.has(id)) continue;
       const caminho = caminhos.get(id)!;
+      const jaFeitas = feitas.get(id) ?? new Set<string>();
+      if (Date.now() > fimDesvios) {
+        avisos.push(`Tempo esgotado para explorar desvios: ${fila.length + 1} tela(s) sem todas as opções testadas; o caminho principal foi percorrido antes`);
+        break;
+      }
       let base: Estado;
       try { base = await reproduzir(caminho); } catch (err) { if (fatal(err)) throw err; avisos.push(`Não consegui voltar à tela ${id}: ${(err as Error).message}`); continue; }
       if (base.id !== id) avisos.push(`Tela ${id} reproduzida com conteúdo diferente (${base.id}); percurso pode estar incompleto`);
+      if (base.id !== id && telas.has(base.id)) continue; // caiu em outra tela já conhecida: clicar aqui criaria ligações erradas
 
-      // ações possíveis nesta tela
-      const acoes: (Acao & { checkout?: string })[] = [];
-      const preenchiveis = base.campos.length > 0;
-      const links = base.clicaveis;
-      if (preenchiveis && pedeDadoPessoal(base.campos)) {
-        // regra do playbook: parar no formulário de e-mail/telefone/pagamento sem enviar dados
-        formulariosPessoais.add(id);
-        avisos.push(`Parei no formulário de dados pessoais da tela ${id} sem enviar nada; as telas depois dele não foram capturadas`);
-      } else if (preenchiveis) {
-        const envio = links.find((c) => c.tag === "button" || c.tag === "input") ?? links[0];
-        if (envio) acoes.push({ tipo: "formulario", indice: envio.indice, rotulo: envio.rotulo });
-        else avisos.push(`Formulário sem botão de envio na tela ${id}`);
-      } else {
-        const navegaveis = links.filter((c) => {
-          if (c.href && !ehCheckout(c.href) && new URL(c.href).origin !== new URL(o.url).origin) { externos.add(dominioDe(c.href)); return false; }
-          return true;
-        });
-        for (const c of navegaveis) {
-          acoes.push({ tipo: navegaveis.length > 1 ? "opcao" : "continuar", indice: c.indice, rotulo: c.rotulo, checkout: c.href && ehCheckout(c.href) ? dominioDe(c.href) : undefined });
-        }
-      }
+      const possiveis = acoesDe(base);
+      if (possiveis.parar === "dados-pessoais") avisos.push(`Parei no formulário de dados pessoais da tela ${id} sem enviar nada; as telas depois dele não foram capturadas`);
+      if (possiveis.parar === "sem-envio") avisos.push(`Formulário sem botão de envio na tela ${id}`);
+      const saiuNoPrincipal = arestas.some((x) => x.de === id);
+      // Se a tela já avançou no caminho principal, o que não teve efeito lá não precisa ser repetido.
+      const acoes = possiveis.acoes.filter((a) => !(saiuNoPrincipal && jaFeitas.has(chaveAcao(a))));
 
+      const semEfeito: Acao[] = [];
+      let avancou = saiuNoPrincipal;
+      let tentouMultipla = false;
       for (let i = 0; i < acoes.length; i++) {
         checarSinal();
         const a = acoes[i];
         if (arestas.length >= maxCaminhos) { truncou = true; avisos.push(`Limite de ${maxCaminhos} caminhos atingido (--max-caminhos)`); break; }
-        if (a.checkout) { // registrar que existe, nunca entrar
-          checkouts.add(a.checkout);
-          const nid = `checkout:${a.checkout}`;
-          nos.set(nid, { id: nid, tipo: "checkout", dominio: a.checkout });
-          arestas.push({ de: id, para: nid, rotulo: a.rotulo, acao: a.tipo });
-          continue;
-        }
+        if (a.checkout) { paraCheckout(id, a.checkout, a); continue; }
         try {
           if (i > 0) { base = await reproduzir(caminho); }
           const urlAntes = page.url();
           await executar(a, base);
-          const depois = await aguardarMudanca(base, urlAntes);
+          let depois = await aguardarMudanca(base, urlAntes);
+          const carga = cargas.get(page.url());
+          if (carga && porcentagem(depois) && !telas.has(depois.id)) depois = { ...depois, id: carga }; // mesmo carregamento, outra porcentagem
           if (checkoutNaAcao) {
-            const nid = `checkout:${checkoutNaAcao}`;
-            nos.set(nid, { id: nid, tipo: "checkout", dominio: checkoutNaAcao });
-            arestas.push({ de: id, para: nid, rotulo: a.rotulo, acao: a.tipo });
+            paraCheckout(id, checkoutNaAcao, a);
+            avancou = true;
+            if (a.marcar) break;
             continue;
           }
-          if (depois.id === id) { avisos.push(`"${a.rotulo}" na tela ${id} não mudou a tela`); continue; }
-          if (!telas.has(depois.id)) {
+          if (depois.id === id) { if (!a.marcar) semEfeito.push(a); }
+          else if (!ehAnterior(depois.id, id)) avancou = true; // o botão "voltar" não conta
+          if (depois.id !== id && !telas.has(depois.id)) {
             if (telas.size >= maxTelas) { truncou = true; avisos.push(`Limite de ${maxTelas} telas atingido (--max-telas)`); break; }
             await registrar(depois);
             caminhos.set(depois.id, [...caminho, a]);
+            veioDe.set(depois.id, id);
             fila.push(depois.id);
           }
-          arestas.push({ de: id, para: depois.id, rotulo: a.rotulo, acao: a.tipo });
+          if (depois.id !== id) arestas.push({ de: id, para: depois.id, rotulo: a.rotulo, acao: a.tipo });
         } catch (err) {
           if (fatal(err)) throw err;
           avisos.push(`Falha ao seguir "${a.rotulo}" na tela ${id}: ${(err as Error).message}`);
         }
+        if (avancou && a.marcar) break; // múltipla escolha: qualquer marcação leva à mesma próxima tela
+        // Nenhum clique sozinho avançou: é "marque e clique em Next". Tenta cada opção seguida do botão.
+        if (i === acoes.length - 1 && !avancou && !tentouMultipla) {
+          tentouMultipla = true;
+          const botao = [...semEfeito].reverse().find((x) => AVANCAR.test(x.rotulo));
+          if (botao) acoes.push(...semEfeito.filter((x) => x !== botao).map((x) => ({ ...botao, tipo: "continuar" as const, marcar: { indice: x.indice, rotulo: x.rotulo } })));
+        }
       }
+      if (!truncou && !avancou && semEfeito.length) avisos.push(`A tela ${id} não avançou com nenhum clique; as telas depois dela podem faltar`);
+      else if (!tentouMultipla) for (const a of semEfeito) avisos.push(`"${a.rotulo}" na tela ${id} não mudou a tela`);
     }
     for (const d of externos) avisos.push(`Link para fora do funil ignorado: ${d}`);
     for (const d of checkouts) avisos.push(`Checkout encontrado e não aberto: ${d}`);

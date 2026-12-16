@@ -40,6 +40,12 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
   );
   const updateBlock = (next: Block) => onChange({ ...step, blocks: blocks.map((b) => (b.id === next.id ? next : b)) });
 
+  // Soltar em cima de um bloco também vale: metade de cima entra antes dele, metade de baixo depois.
+  // Os vãos são finos demais quando o celular da prévia está reduzido.
+  const indexAt = (e: DragEvent, i: number) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientY < r.top + r.height / 2 ? i : i + 1;
+  };
   const drop = (index: number) => (e: DragEvent) => {
     e.preventDefault();
     setOver(null);
@@ -137,6 +143,13 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
               e.dataTransfer.setData(DRAG_MOVE, block.id);
               e.dataTransfer.effectAllowed = "move";
             }}
+            onDragOver={(e) => {
+              if (!accepts(e)) return;
+              e.preventDefault();
+              const index = indexAt(e, i);
+              if (over !== index) setOver(index);
+            }}
+            onDrop={(e) => drop(indexAt(e, i))(e)}
             onClick={() => onActiveBlock(block.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {

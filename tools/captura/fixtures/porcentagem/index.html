@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><body><div id="app"><h1>Ready?</h1><button id="a">Yes</button><button id="b">Of course</button></div><script>
+const app = document.getElementById("app");
+function carregar() {
+  let p = 0;
+  const t = setInterval(() => {
+    p += 5;
+    if (p > 100) { clearInterval(t); app.innerHTML = "<h1>Your plan is ready</h1>"; return; }
+    document.getElementById("p").textContent = p + "%";
+    document.getElementById("m").textContent = p < 50 ? "Analyzing your profile" : "Studying your answers";
+  }, 250);
+  app.innerHTML = "<h1 id=p>0%</h1><p id=m>Analyzing your profile</p><button>Review 1</button>";
+}
+document.getElementById("a").onclick = document.getElementById("b").onclick = carregar;
+</script></body></html>

@@ -42,7 +42,28 @@ describe("unidades", () => {
   });
 });
 
-describe("navegador real contra fixtures", { timeout: 120_000 }, () => {
+describe("navegador real contra fixtures", { timeout: 600_000 }, () => {
+  test("múltipla escolha: marca uma opção e clica em Next", async () => {
+    const r = await capturar({ url: `${srv.base}/multipla/`, saida: await pasta() });
+    assert.deepEqual(r.telas.map((t) => t.titulo), ["Welcome", "What are your goals?", "How old are you?", "All done"]);
+    const metas = r.telas[1].id;
+    assert.equal(r.grafo.arestas.filter((a) => a.de === metas && a.para === r.telas[2].id && a.rotulo === "Next").length, 1);
+    assert.ok(!r.avisos.some((a) => a.includes(metas)), r.avisos.join("\n"));
+  });
+
+  test("carregamento com porcentagem vira uma tela só e o percurso continua", async () => {
+    const r = await capturar({ url: `${srv.base}/porcentagem/`, saida: await pasta() });
+    assert.equal(r.telas.length, 3, r.telas.map((t) => t.titulo).join(", "));
+    assert.equal(r.telas[2].titulo, "Your plan is ready");
+    assert.ok(r.grafo.arestas.some((a) => a.de === r.telas[1].id && a.para === r.telas[2].id));
+  });
+
+  test("carrossel e contadores animados não geram telas repetidas", async () => {
+    const r = await capturar({ url: `${srv.base}/carrossel/`, saida: await pasta() });
+    assert.deepEqual(r.telas.map((t) => t.titulo), ["You will be getting rid of", "End"]);
+    assert.ok(r.telas[0].textos.some((t) => t.includes("90%")), r.telas[0].textos.join(" / "));
+  });
+
   test("funil ramificado gera o grafo correto", async () => {
     const dir = await pasta();
     const r = await capturar({ url: `${srv.base}/ramificado/`, saida: dir });
