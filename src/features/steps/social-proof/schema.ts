@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { Id, ImageMedia, StepBase, Text } from "../shared/primitives";
 
-export const SocialProofStep = StepBase.extend({
-  type: z.literal("socialProof"),
-  title: Text.optional(),
+const socialProofCoreShape = {
   layout: z.enum(["carousel", "stack"]).default("carousel"),
   items: z
     .array(
@@ -18,5 +16,14 @@ export const SocialProofStep = StepBase.extend({
     .min(1)
     .max(10),
   ctaLabel: Text.min(1),
+};
+
+export const SocialProofCore = z.object(socialProofCoreShape);
+export type SocialProofCore = z.infer<typeof SocialProofCore>;
+
+export const SocialProofStep = StepBase.extend({
+  type: z.literal("socialProof"),
+  title: Text.optional(),
+  ...socialProofCoreShape,
 });
 export type SocialProofStep = z.infer<typeof SocialProofStep>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
 import { Step } from "@/features/steps/schema";
 import { Hex, HttpsUrl, Id, ImageMedia, newId } from "@/features/steps/shared/primitives";
 import { GA4_ID } from "@/features/tracking/ga4-events";
@@ -51,12 +52,13 @@ function integrityIssues(doc: { steps: Step[]; offers: Offer[] }): Issue[] {
   }
   const offerIds = new Set(doc.offers.map((o) => o.id));
   doc.steps.forEach((step, index) => {
-    if (step.type === "question") {
-      for (const id of findDuplicates(step.options.map((o) => o.id))) {
+    const question = optionsOf(step);
+    if (question) {
+      for (const id of findDuplicates(question.options.map((o) => o.id))) {
         issues.push({ message: `Id de opção duplicado: ${id}`, path: ["steps", index, "options"] });
       }
     }
-    const offerId = step.type === "vsl" ? step.cta.offerId : step.type === "offerTimer" ? step.offerId : null;
+    const offerId = videoOf(step)?.cta.offerId ?? timerOf(step)?.offerId ?? null;
     if (offerId && !offerIds.has(offerId)) {
       issues.push({ message: `Oferta inexistente: ${offerId}`, path: ["steps", index] });
     }

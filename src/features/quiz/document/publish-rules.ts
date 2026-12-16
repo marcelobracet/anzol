@@ -1,3 +1,4 @@
+import { timerOf, videoOf } from "@/features/steps/interactive";
 import type { QuizDocument } from "./schema";
 
 export type PublishIssue = { code: string; stepId?: string; message: string };
@@ -45,8 +46,9 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
         });
       }
     }
-    if (step.type === "offerTimer") {
-      const promo = offers.get(step.offerId)?.promo;
+    const timer = timerOf(step);
+    if (timer) {
+      const promo = offers.get(timer.offerId)?.promo;
       if (!promo) {
         issues.push({
           code: "offer-timer-without-expiry",
@@ -64,7 +66,7 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
   }
 
   if (doc.settings.mode === "vsl") {
-    if (!visible.some((s) => s.type === "vsl")) {
+    if (!visible.some((s) => videoOf(s))) {
       issues.push({ code: "vsl-mode-without-vsl", message: "No modo só VSL, o quiz precisa de um step VSL visível" });
     }
     return issues;

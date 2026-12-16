@@ -8,10 +8,7 @@ const Field = z.object({
   placeholder: Text.optional(),
 });
 
-export const LeadFormStep = StepBase.extend({
-  type: z.literal("leadForm"),
-  title: Text.min(1),
-  subtitle: Text.optional(),
+const leadFormCoreShape = {
   fields: z
     .object({
       name: Field,
@@ -22,5 +19,15 @@ export const LeadFormStep = StepBase.extend({
     .refine((f) => f.name.enabled || f.email.enabled || f.phone.enabled, "Habilite ao menos um campo"),
   consent: z.object({ text: Text.min(1), privacyPolicyUrl: HttpsUrl }).optional(),
   ctaLabel: Text.min(1),
+};
+
+export const LeadFormCore = z.object(leadFormCoreShape);
+export type LeadFormCore = z.infer<typeof LeadFormCore>;
+
+export const LeadFormStep = StepBase.extend({
+  type: z.literal("leadForm"),
+  title: Text.min(1),
+  subtitle: Text.optional(),
+  ...leadFormCoreShape,
 });
 export type LeadFormStep = z.infer<typeof LeadFormStep>;
