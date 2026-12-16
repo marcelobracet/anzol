@@ -64,6 +64,12 @@ describe("navegador real contra fixtures", { timeout: 600_000 }, () => {
     assert.ok(r.telas[0].textos.some((t) => t.includes("90%")), r.telas[0].textos.join(" / "));
   });
 
+  test("contador regressivo não repete tela e texto de <progress> não vira título", async () => {
+    const r = await capturar({ url: `${srv.base}/relogio/`, saida: await pasta() });
+    assert.deepEqual(r.telas.map((t) => t.titulo), ["Oferta especial", "Qual é a sua idade?", "Fim"]);
+    assert.ok(!r.avisos.some((a) => a.includes("conteúdo diferente")), r.avisos.join("\n"));
+  });
+
   test("funil ramificado gera o grafo correto", async () => {
     const dir = await pasta();
     const r = await capturar({ url: `${srv.base}/ramificado/`, saida: dir });

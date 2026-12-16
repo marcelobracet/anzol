@@ -1,0 +1,8 @@
+<!doctype html><html lang="pt-BR"><body><progress max="100" value="3"> 15% </progress><div id="app"><p>Oferta especial</p><button id="a">Começar</button><p>Acesso por <b>00</b><b>:</b><b id="s">59</b></p></div><script>
+let n = 59; setInterval(() => { const s = document.getElementById("s"); if (s) s.textContent = String(--n); }, 1000);
+const app = document.getElementById("app");
+document.getElementById("a").onclick = () => {
+  app.innerHTML = "<p>Qual é a sua idade?</p><button>18 a 24</button><button>25 a 34</button>";
+  for (const b of app.querySelectorAll("button")) b.onclick = () => { app.innerHTML = "<p>Fim</p>"; };
+};
+</script></body></html>

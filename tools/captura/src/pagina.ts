@@ -25,7 +25,7 @@ const EXTRATOR = `(function (a) {
   var dur = function (s) { var p = String(s).split(',')[0].trim(); return p.endsWith('ms') ? parseFloat(p) : parseFloat(p) * 1000 || 0; };
   var textos = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
   while ((n = w.nextNode())) {
-    var p = n.parentElement; if (!p || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName) || !vis(p)) continue;
+    var p = n.parentElement; if (!p || /^(SCRIPT|STYLE|NOSCRIPT|PROGRESS|METER|TEMPLATE)$/.test(p.tagName) || !vis(p)) continue;
     var t = n.textContent.replace(/\\s+/g, ' ').trim(); if (t && textos[textos.length - 1] !== t) textos.push(t);
   }
   var clicaveis = [];
@@ -63,6 +63,15 @@ const EXTRATOR = `(function (a) {
     for (var i = 0; i < l.length; i++) { if (vis(l[i]) && rot(l[i])) { cab = rot(l[i]); return true; } }
     return false;
   });
+  // Construtores de página costumam usar só divs: aí o título é o texto de maior fonte (o primeiro, no empate).
+  if (!cab) {
+    var maior = 0, w2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n2;
+    while ((n2 = w2.nextNode())) {
+      var p2 = n2.parentElement; if (!p2 || /^(SCRIPT|STYLE|NOSCRIPT|PROGRESS|METER|TEMPLATE)$/.test(p2.tagName) || !vis(p2) || p2.closest(a.clicavel)) continue;
+      var t2 = n2.textContent.replace(/\\s+/g, ' ').trim(); if (!/[A-Za-z\\u00C0-\\u024F]{3}/.test(t2)) continue;
+      var f = parseFloat(getComputedStyle(p2).fontSize); if (f > maior) { maior = f; cab = t2; }
+    }
+  }
   return { titulo: (cab || document.title).slice(0, 200), lang: document.documentElement.lang || null, textos: textos, clicaveis: clicaveis, campos: campos, midias: midias, animacoes: animacoes, estilos: estilos };
 })`;
 

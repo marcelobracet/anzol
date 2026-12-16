@@ -46,8 +46,10 @@ type Estado = Extracao & { id: string };
  * seguidas têm o mesmo texto e os mesmos botões A–F e só as imagens mudam.
  */
 const imagens = (e: Extracao) => [...new Set(e.midias.filter((m) => m.dica !== "fundo").map((m) => m.url))].sort().join("¦");
+/** Contador regressivo ("00:54", inteiro ou em pedaços) muda a cada segundo: não identifica a tela. */
+const semRelogio = (t: string) => t.replace(/\b\d{1,2}(?:¦?:¦?\d{2}){1,2}\b/g, "relógio");
 const assinatura = (e: Extracao) =>
-  createHash("sha1").update([e.textos.join("¦"), e.clicaveis.map((c) => c.rotulo).join("¦"), e.campos.map((c) => c.nome + c.tipo).join("¦"), imagens(e)].join("##")).digest("hex").slice(0, 12);
+  createHash("sha1").update([semRelogio(e.textos.join("¦")), e.clicaveis.map((c) => c.rotulo).join("¦"), e.campos.map((c) => c.nome + c.tipo).join("¦"), imagens(e)].join("##")).digest("hex").slice(0, 12);
 
 function hex(rgb: string): string | null {
   const m = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
