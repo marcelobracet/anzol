@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><body><div id="app"></div><script>
+// Múltipla escolha: marcar não troca a tela e o Next só habilita depois; o topo tem "voltar".
+let passo = 0, marcadas = new Set();
+const telas = [
+  { t: "Welcome", o: ["Start"] },
+  { t: "What are your goals?", o: ["Skin", "Sleep", "Energy"], multi: true },
+  { t: "How old are you?", o: ["18-29", "30+"] },
+  { t: "All done", o: [] },
+];
+function desenhar() {
+  const s = telas[passo], app = document.getElementById("app");
+  app.innerHTML = (passo ? "<button id=v>Back</button>" : "") + "<h1>" + s.t + "</h1>" + s.o.map((o) => "<button class=o>" + o + "</button>").join("") + (s.multi ? "<button id=n disabled>Next</button>" : "");
+  if (passo) document.getElementById("v").onclick = () => { passo--; marcadas.clear(); desenhar(); };
+  document.querySelectorAll(".o").forEach((b) => (b.onclick = () => {
+    if (!s.multi) { passo++; return desenhar(); }
+    marcadas.has(b.textContent) ? marcadas.delete(b.textContent) : marcadas.add(b.textContent);
+    document.getElementById("n").disabled = !marcadas.size;
+  }));
+  if (s.multi) document.getElementById("n").onclick = () => { passo++; marcadas.clear(); desenhar(); };
+}
+desenhar();
+</script></body></html>

@@ -92,11 +92,15 @@ describe("validateForPublish", () => {
     });
 
     it("bloqueia etapa com [IMG: ...], [TROCAR] ou [SEM EQUIVALENTE: ...] no nome", () => {
-      for (const marker of ["[IMG: 03-mulher-sorrindo]", "[TROCAR]", "[SEM EQUIVALENTE: lottie]"]) {
+      for (const [marker, what] of [
+        ["[IMG: 03-mulher-sorrindo]", "falta a imagem “03-mulher-sorrindo”"],
+        ["[TROCAR]", "falta trocar o conteúdo copiado"],
+        ["[SEM EQUIVALENTE: lottie]", "falta adaptar “lottie”, que o Anzol não copia"],
+      ]) {
         expect(validateForPublish(rename(0, `${marker} Idade`), NOW)).toContainEqual({
           code: "playbook-marker",
           stepId: "q_age",
-          message: `Etapa ainda marcada: ${marker}`,
+          message: `Etapa 1: ${what}. Depois de resolver, apague ${marker} do nome da etapa.`,
         });
       }
     });
