@@ -30,6 +30,7 @@ import type { CapturaLinha, TelaAoVivo } from "@/features/importacao/fila";
 import { IDIOMA_PADRAO, enderecoCurto, LIMITES_PADRAO } from "@/features/importacao/link";
 import { mapearCaptura, type ItemRelatorio } from "@/features/importacao/mapear";
 import { capturaRepository, filaCapturas } from "@/features/importacao/server";
+import { resumoSemPrint } from "@/features/importacao/telas";
 
 export const instant = false;
 export const metadata = { title: "Importar funil · Anzol Studio" };
@@ -88,7 +89,7 @@ function AoVivo({ linha, telas, titulo, agora }: { linha: CapturaLinha; telas: T
           {telas.length === 0 && !naFila && <p role="status" className="text-sm text-muted-foreground">Abrindo o link e lendo a primeira tela…</p>}
           {telas.length === 0 && naFila && <p role="status" className="text-sm text-muted-foreground">Esperando o worker pegar o pedido.</p>}
           <ol className="m-0 flex list-none flex-wrap gap-4 p-0">
-            {telas.map((t) => <TelaPhone key={t.ordem} numero={t.ordem + 1} tela={t.tela} tipo={tipoAoVivo(t.tela)} />)}
+            {telas.map((t) => <TelaPhone key={t.ordem} numero={t.ordem + 1} tela={t.tela} tipo={tipoAoVivo(t.tela)} printUrl={t.printUrl} capturaAndando href={`/importar/${linha.id}/telas/${t.ordem + 1}`} />)}
             {!naFila && (
               <li className="grid gap-1.5" aria-live="polite">
                 <div className="flex h-[300px] w-[150px] items-center justify-center rounded-[22px] border border-dashed px-3 text-center text-xs text-muted-foreground">
@@ -172,6 +173,8 @@ async function Pronta({ linha, titulo, agora }: { linha: CapturaLinha; titulo: s
   const ramos = contarRamos(relatorio);
   const avisos = captura.avisos.length ? captura.avisos : linha.avisos;
   const passo = passoAtual(linha);
+  const telasGravadas = await filaCapturas().telas(linha.id).catch(() => []);
+  const semPrint = resumoSemPrint(telasGravadas, false);
 
   let quizzes: QuizDestino[] = [];
   let erroQuizzes = false;
@@ -201,7 +204,14 @@ async function Pronta({ linha, titulo, agora }: { linha: CapturaLinha; titulo: s
             </p>
           </div>
           <StatusCapturaPill status={linha.status} rotulo={STATUS_LABEL[linha.status]} />
+          {telasGravadas.length > 0 && <Link href={`/importar/${linha.id}/telas/1`} className={BTN}>Ver as telas</Link>}
         </div>
+
+        {semPrint.semPrint > 0 && (
+          <Aviso tom="erro" role="alert">
+            <strong>{semPrint.semPrint} {semPrint.semPrint === 1 ? "tela está" : "telas estão"} sem print.</strong> Abra a tela para ver o motivo; capturar de novo costuma resolver.
+          </Aviso>
+        )}
 
         {quizCriado && (
           <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" aria-label="Rascunho criado">

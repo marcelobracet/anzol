@@ -108,6 +108,13 @@ export function createSupabaseOfertaRepository(db: SupabaseClient): OfertaReposi
       check(error);
     },
 
+    async vincularCaptura(id, capturaId, anterior) {
+      const q = ofertas().update({ captura_id: capturaId, atualizado_em: new Date().toISOString() }).eq("id", id);
+      const { data, error } = await (anterior ? q.eq("captura_id", anterior) : q.is("captura_id", null)).select("id");
+      check(error);
+      return (data ?? []).length > 0;
+    },
+
     async reiniciar(id) {
       const apagar = await db.from("ofertas_arquivos").delete().eq("oferta_id", id);
       check(apagar.error);

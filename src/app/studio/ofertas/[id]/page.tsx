@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { z } from "zod";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import {
@@ -13,6 +14,13 @@ import {
   tamanhoLabel,
 } from "@/features/ofertas/apresentacao";
 import { cancelarOfertaAction, recoletarOfertaAction } from "@/features/ofertas/actions";
+import { avisoDoWorker, emAndamento as capturaAndando, limiteLabel, tempoDecorrido } from "@/features/importacao/apresentacao";
+import { CancelarBotao } from "@/features/importacao/components/cancelar-botao";
+import { TelaPhone } from "@/features/importacao/components/tela-phone";
+import type { CapturaLinha, TelaAoVivo } from "@/features/importacao/fila";
+import { LIMITES_PADRAO } from "@/features/importacao/link";
+import { filaCapturas } from "@/features/importacao/server";
+import { CapturarDeNovoBotao } from "@/features/ofertas/components/capturar-de-novo-botao";
 import { AtualizarSozinho } from "@/features/ofertas/components/atualizar-sozinho";
 import { AvisoSessao } from "@/features/ofertas/components/aviso-sessao";
 import { Pill, PILL_AGORA, PILL_OK, PILL_PARADO } from "@/features/ofertas/components/pill";
@@ -40,10 +48,15 @@ export default async function OfertaPage({ params }: PageProps<"/studio/ofertas/
   const andando = oferta.status === "na_fila" || oferta.status === "coletando";
   const sessaoExpirou = oferta.status === "parou" && oferta.motivo === MOTIVO_SESSAO_EXPIRADA;
   const titulo = oferta.titulo ?? `Oferta ${oferta.fonteId}`;
+  const linhaCaptura = oferta.captura ? await filaCapturas().buscar(oferta.captura.id).catch(() => null) : null;
+  const telasCaptura = linhaCaptura ? await filaCapturas().telas(linhaCaptura.id).catch(() => []) : [];
+  await connection(); // a hora muda a cada pedido
+  const agora = new Date();
+  const capturaViva = linhaCaptura ? capturaAndando(linhaCaptura.status) : false;
 
   return (
     <div className="mx-auto grid max-w-6xl gap-5 px-4 py-8 sm:px-8">
-      <AtualizarSozinho ativo={andando} />
+      <AtualizarSozinho ativo={andando || capturaViva} />
       <nav aria-label="Caminho" className="text-sm text-muted-foreground">
         <Link href="/" className="hover:text-foreground">Quizzes</Link> /{" "}
         <Link href="/ofertas" className="hover:text-foreground">Ofertas</Link> / {andando ? "Coletando" : titulo}
@@ -51,7 +64,7 @@ export default async function OfertaPage({ params }: PageProps<"/studio/ofertas/
       {andando || sessaoExpirou ? (
         <Coletando oferta={oferta} titulo={titulo} sessaoExpirou={sessaoExpirou} />
       ) : (
-        <Ficha oferta={oferta} titulo={titulo} />
+        <Ficha oferta={oferta} titulo={titulo} agora={agora} linhaCaptura={linhaCaptura} telasCaptura={telasCaptura} />
       )}
     </div>
   );
@@ -122,15 +135,14 @@ function Coletando({ oferta, titulo, sessaoExpirou }: { oferta: OfertaDetalhe; t
   );
 }
 
-function Ficha({ oferta, titulo }: { oferta: OfertaDetalhe; titulo: string }) {
+function Ficha({ oferta, titulo, agora, linhaCaptura, telasCaptura }: { oferta: OfertaDetalhe; titulo: string; agora: Date; linhaCaptura: CapturaLinha | null; telasCaptura: TelaAoVivo[] }) {
   const pastas = new Map<string, ArquivoOferta[]>();
   for (const a of oferta.arquivos) pastas.set(a.pasta, [...(pastas.get(a.pasta) ?? []), a]);
   // ADS primeiro, FUNIL depois, as outras em ordem alfabética.
   const ordem = [...pastas.keys()].sort((a, b) => peso(a) - peso(b) || a.localeCompare(b, "pt-BR"));
   const baixados = oferta.arquivos.filter((a) => a.status === "ok").length;
-  const { links, captura } = oferta;
+  const { links } = oferta;
   const limpou = links.funilUrlOriginal && links.funilUrl && links.funilUrlOriginal !== links.funilUrl;
-  const capturado = captura && (captura.status === "pronta" || captura.status === "parou_no_limite");
 
   return (
     <>
@@ -139,7 +151,7 @@ function Ficha({ oferta, titulo }: { oferta: OfertaDetalhe; titulo: string }) {
           <h1 className="font-heading text-2xl font-bold">{titulo}</h1>
           <p className="text-sm text-muted-foreground">
             {oferta.status === "pronta"
-              ? `Coletada ${quandoLabel(oferta.atualizadoEm).toLowerCase()} do Swipe Offers · ${baixados} ${baixados === 1 ? "arquivo" : "arquivos"} · ${tamanhoLabel(oferta.totalBytes)}`
+              ? `Coletada ${quandoLabel(oferta.atualizadoEm, agora).toLowerCase()} do Swipe Offers · ${baixados} ${baixados === 1 ? "arquivo" : "arquivos"} · ${tamanhoLabel(oferta.totalBytes)}`
               : `${STATUS_LABEL[oferta.status]} · ${baixados} ${baixados === 1 ? "arquivo baixado" : "arquivos baixados"}`}
           </p>
         </div>
@@ -221,26 +233,7 @@ function Ficha({ oferta, titulo }: { oferta: OfertaDetalhe; titulo: string }) {
             {!links.funilUrl && !links.checkoutUrl && !links.libraryUrl && <p className="text-sm text-muted-foreground">Nenhum link nesta oferta.</p>}
           </section>
 
-          <section className={cn(PAINEL, "gap-2.5")}>
-            <h2 className="font-heading text-lg font-bold">Quiz</h2>
-            {!captura ? (
-              <span className="text-sm text-muted-foreground">{links.funilUrl ? "A captura do funil não foi enfileirada." : "Esta oferta não tem link de funil."}</span>
-            ) : capturado ? (
-              <>
-                <Pill className={cn(PILL_OK, "self-start")}>Capturado{captura.telas !== null ? ` · ${captura.telas} telas` : ""}</Pill>
-                {captura.avisos.length > 0 && <span className="text-xs text-muted-foreground">{captura.avisos[0]}</span>}
-                {captura.quizId ? (
-                  <Link href={`/quizzes/${captura.quizId}`} className={BTN}>Abrir o quiz importado</Link>
-                ) : (
-                  <Link href={`/importar?captura=${captura.id}`} className={BTN_PRI}>Importar para o Anzol</Link>
-                )}
-              </>
-            ) : captura.status === "falhou" || captura.status === "cancelada" ? (
-              <Pill className="self-start bg-destructive/10 text-destructive">Captura {captura.status === "falhou" ? "falhou" : "cancelada"}</Pill>
-            ) : (
-              <Pill className={cn(PILL_AGORA, "self-start")}>Capturando o quiz…</Pill>
-            )}
-          </section>
+          <CapturaDoFunil oferta={oferta} linha={linhaCaptura} telas={telasCaptura} agora={agora} />
         </aside>
       </div>
     </>
@@ -260,5 +253,85 @@ function BlocoLink({ rotulo, valor, dica, abrir }: { rotulo: string; valor: stri
         <a href={abrir} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">Abrir</a>
       )}
     </div>
+  );
+}
+
+const PASSOS_CAPTURA = ["Na fila", "Capturando", "Pronta"] as const;
+
+function CapturaDoFunil({ oferta, linha, telas, agora }: { oferta: OfertaDetalhe; linha: CapturaLinha | null; telas: TelaAoVivo[]; agora: Date }) {
+  const { captura, links } = oferta;
+  if (!captura || !linha) {
+    return (
+      <section className={cn(PAINEL, "gap-2.5")} aria-label="Captura do Funil de Vendas">
+        <h2 className="font-heading text-lg font-bold">Captura do Funil de Vendas</h2>
+        <span className="text-sm text-muted-foreground">{links.funilUrl ? "A captura do funil ainda não foi enfileirada." : "Esta oferta não tem link de funil."}</span>
+        {links.funilUrl && <CapturarDeNovoBotao ofertaId={oferta.id} primario />}
+      </section>
+    );
+  }
+  const viva = capturaAndando(linha.status);
+  const pronta = linha.status === "pronta" || linha.status === "parou_no_limite";
+  const ativo = linha.status === "na_fila" ? 0 : linha.status === "capturando" ? 1 : pronta ? 2 : -1;
+  const aviso = avisoDoWorker(linha, agora);
+  const limite = linha.limites.maxTelas ?? LIMITES_PADRAO.maxTelas;
+  const lidas = viva ? telas.length : (linha.contagens.telas ?? telas.length);
+  const pct = pronta ? 100 : Math.min(100, Math.round((telas.length / limite) * 100));
+  const rotulo = linha.status === "capturando" ? `Capturando · ${tempoDecorrido(linha.pegoEm ?? linha.criadoEm, agora)}`
+    : linha.status === "na_fila" ? "Na fila" : linha.status === "pronta" ? "Pronta" : linha.status === "parou_no_limite" ? "Parou no limite" : linha.status === "falhou" ? "Falhou" : "Cancelada";
+  const tomPill = viva ? PILL_AGORA : pronta ? PILL_OK : linha.status === "falhou" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground";
+  const base = `/importar/${linha.id}`;
+  return (
+    <section className={cn(PAINEL, "gap-3")} aria-label="Captura do Funil de Vendas">
+      <div className="flex items-center gap-2">
+        <h2 className="grow font-heading text-lg font-bold">Captura do Funil de Vendas</h2>
+        <Pill className={tomPill}>{rotulo}</Pill>
+      </div>
+      {ativo >= 0 && (
+        <ol aria-label="Andamento" className="m-0 flex list-none flex-wrap items-center gap-2 p-0 text-sm">
+          {PASSOS_CAPTURA.map((nome, i) => (
+            <li key={nome} className="flex items-center gap-2" aria-current={i === ativo ? "step" : undefined}>
+              {i > 0 && <span aria-hidden="true" className="h-px w-4 bg-border" />}
+              <span aria-hidden="true" className={cn("flex size-[22px] items-center justify-center rounded-full text-xs font-bold", i < ativo || (pronta && i === ativo) ? "bg-emerald-700 text-white" : i === ativo ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                {i < ativo || (pronta && i === ativo) ? "✓" : i + 1}
+              </span>
+              <span className={i === ativo ? "font-semibold" : "text-muted-foreground"}>{nome}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {aviso && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{aviso.mensagem}</p>}
+      {telas.length > 0 && (
+        <ul aria-label="Últimas telas" className="m-0 flex list-none gap-1.5 overflow-hidden p-0">
+          {telas.slice(-4).map((t) => (
+            <li key={t.ordem} className="shrink-0 origin-top-left" style={{ width: 52, height: 104 }}>
+              <div className="origin-top-left scale-[0.35]" style={{ width: 150 }}>
+                <ul className="m-0 list-none p-0"><TelaPhone numero={t.ordem + 1} tela={t.tela} printUrl={t.printUrl} capturaAndando={viva} href={`${base}/telas/${t.ordem + 1}`} /></ul>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(viva || pronta) && (
+        <div role="progressbar" aria-label="Telas lidas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 rounded-full bg-muted">
+          <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      <span className="text-xs text-muted-foreground">
+        {lidas} {lidas === 1 ? "tela" : "telas"}{viva ? ` · ${limiteLabel(linha.limites.maxTelas, LIMITES_PADRAO.maxTelas)}` : ""}
+        {linha.contagens.midias !== undefined ? ` · ${linha.contagens.midias} mídias` : ""}
+        {linha.worker ? ` · worker ${linha.worker}` : ""}{linha.avisos.length ? ` · ${linha.avisos.length} avisos` : ""}
+      </span>
+      {linha.status === "falhou" && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{linha.erro ?? "O worker não explicou o motivo."}</p>}
+      {linha.status === "cancelada" && <p className="text-sm text-muted-foreground">A captura foi cancelada antes de terminar.</p>}
+      {pronta && linha.avisos[0] && <span className="text-xs text-muted-foreground">{linha.avisos[0]}</span>}
+      <div className="flex flex-wrap items-start gap-2">
+        {(telas.length > 0 || pronta) && <Link href={`${base}/telas/1`} className={pronta ? BTN : BTN_PRI}>Ver as telas</Link>}
+        {pronta && (linha.quizId
+          ? <Link href={`/quizzes/${linha.quizId}`} className={BTN_PRI}>Abrir o quiz importado</Link>
+          : <Link href={base} className={BTN_PRI}>Importar para o Anzol</Link>)}
+        {viva && <CancelarBotao capturaId={linha.id} rotulo={linha.status === "na_fila" ? "Cancelar pedido" : "Parar"} />}
+        {!viva && <CapturarDeNovoBotao ofertaId={oferta.id} primario={!pronta} />}
+      </div>
+    </section>
   );
 }
