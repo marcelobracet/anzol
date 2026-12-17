@@ -8,9 +8,9 @@ import { createSupabaseOfertaRepository } from "./supabase-repository";
 
 const globalOfertas = globalThis as typeof globalThis & { __anzolDevOfertas?: OfertaRepository };
 
-export const ofertaService = () =>
-  createOfertaService(
-    devMemoryEnabled()
-      ? (globalOfertas.__anzolDevOfertas ??= createInMemoryOfertaRepository())
-      : createSupabaseOfertaRepository(supabaseAdmin()),
-  );
+export const ofertaRepository = (): OfertaRepository =>
+  devMemoryEnabled()
+    ? (globalOfertas.__anzolDevOfertas ??= createInMemoryOfertaRepository())
+    : createSupabaseOfertaRepository(supabaseAdmin());
+
+export const ofertaService = () => createOfertaService(ofertaRepository());

@@ -10,4 +10,9 @@ export interface OfertaRepository {
   cancelar(id: string): Promise<void>;
   /** Volta para a fila e apaga os arquivos já registrados; o worker coleta tudo de novo. */
   reiniciar(id: string): Promise<void>;
+  /**
+   * Aponta a oferta para uma captura nova, sem apagar a antiga. Só vale se o vínculo atual ainda é
+   * `anterior` (nulo = sem captura): dois cliques juntos não criam duas capturas vinculadas.
+   */
+  vincularCaptura(id: string, capturaId: string, anterior: string | null): Promise<boolean>;
 }

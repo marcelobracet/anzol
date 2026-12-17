@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireStudioUser } from "@/features/auth/require-studio-user";
 import type { Result } from "@/features/quiz/types";
-import { ofertaService } from "./server";
+import { filaCapturas } from "@/features/importacao/server";
+import { capturarDeNovo } from "./capturar-de-novo";
+import { ofertaRepository, ofertaService } from "./server";
 
 export type FormState = Result<null> | null;
 
@@ -39,4 +41,13 @@ export async function recoletarOfertaAction(id: string): Promise<void> {
   const result = await ofertaService().recoletar(id);
   if (!result.success) throw new Error(result.error);
   atualizarTelas(id);
+}
+
+/** Refaz a captura do Funil de Vendas: captura nova na fila, vinculada à oferta; a antiga fica. */
+export async function capturarDeNovoAction(id: string): Promise<Result<{ capturaId: string; jaEmAndamento: boolean }>> {
+  const { email } = await requireStudioUser();
+  if (!idValido(id)) return { success: false, error: "Oferta inválida" };
+  const r = await capturarDeNovo({ ofertas: ofertaRepository(), fila: filaCapturas() }, id, email);
+  if (r.success) atualizarTelas(id);
+  return r;
 }

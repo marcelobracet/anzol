@@ -42,6 +42,14 @@ export function createInMemoryOfertaRepository(iniciais: Linha[] = []): OfertaRe
       const o = linhas.get(id);
       if (o && ["na_fila", "coletando", "parou"].includes(o.status)) o.status = "cancelada";
     },
+    async vincularCaptura(id, capturaId, anterior) {
+      const o = linhas.get(id);
+      if (!o || (o.captura?.id ?? null) !== anterior) return false;
+      o.captura = { id: capturaId, status: "na_fila", telas: null, avisos: [], quizId: null };
+      o.capturaStatus = "na_fila";
+      return true;
+    },
+
     async reiniciar(id) {
       const o = linhas.get(id);
       if (!o) return;
