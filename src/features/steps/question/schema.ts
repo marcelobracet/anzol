@@ -25,7 +25,7 @@ export const DateParts = z
 export type DateParts = z.infer<typeof DateParts>;
 
 // Campos próprios da pergunta (sem StepBase e sem título, subtítulo e mídia, que viram blocos de conteúdo).
-const questionCoreShape = {
+export const questionCoreShape = {
   prompt: Text.optional(), // rótulo curto logo acima das opções, ex.: "Você é:"
   footnote: Text.optional(), // linha pequena abaixo das opções
   optionStyle: z.enum(["card", "filled"]).default("card"), // filled: botão na cor primária

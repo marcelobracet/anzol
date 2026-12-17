@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Id, ImageMedia, StepBase, Text } from "../shared/primitives";
 
-const socialProofCoreShape = {
+export const socialProofCoreShape = {
   layout: z.enum(["carousel", "stack"]).default("carousel"),
   items: z
     .array(

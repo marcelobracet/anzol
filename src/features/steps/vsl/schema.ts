@@ -45,7 +45,7 @@ export const UnmuteButton = z.object({
 });
 export type UnmuteButton = z.infer<typeof UnmuteButton>;
 
-const vslCoreShape = {
+export const vslCoreShape = {
   banner: Text.optional(), // faixa no topo da página
   bannerStyle: BannerStyle.default({ icon: "none", animation: "pulse" }),
   pauseScreen: PauseScreen.default({ opacity: 55, blur: false }),

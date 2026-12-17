@@ -8,7 +8,7 @@ export const ResultCondition = z.discriminatedUnion("type", [
 
 const ResultContent = z.object({ title: Text.min(1), body: RichText.optional(), media: Media.optional() });
 
-const resultCoreShape = {
+export const resultCoreShape = {
   // A primeira variante cuja condição casar vence; sem match usa fallback.
   variants: z.array(ResultContent.extend({ id: Id, when: ResultCondition })).max(10),
   fallback: ResultContent,

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Id, StepBase, Text } from "../shared/primitives";
 
 // Só publica se a oferta tiver promo com expiresAt futuro (publish-rules).
-const offerTimerCoreShape = {
+export const offerTimerCoreShape = {
   offerId: Id,
   expiredText: Text.min(1),
   ctaLabel: Text.min(1).default("Continuar"), // avança; se for o último step, vai ao checkout

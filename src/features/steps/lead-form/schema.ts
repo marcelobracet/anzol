@@ -8,7 +8,7 @@ const Field = z.object({
   placeholder: Text.optional(),
 });
 
-const leadFormCoreShape = {
+export const leadFormCoreShape = {
   fields: z
     .object({
       name: Field,

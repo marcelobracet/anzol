@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AnimatedMedia, ImageMedia, StepBase, Text } from "../shared/primitives";
 
-const loadingCoreShape = {
+export const loadingCoreShape = {
   messages: z
     .array(z.object({ text: Text.min(1), durationMs: z.number().int().min(300).max(10_000) }))
     .min(1)
