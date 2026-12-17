@@ -1,3 +1,4 @@
+import { funcaoNaoExiste, type Capacidades } from "../fila/capacidades.ts";
 import { MOTIVO_SESSAO_EXPIRADA } from "./repositorio.ts";
 import type { ArquivoGravado, ConteudoLido, OfertaPega, Progresso, RepositorioOfertas, TravadasDevolvidas } from "./repositorio.ts";
 
@@ -11,7 +12,7 @@ interface LinhaOferta { id: string; fonte: string; fonte_id: string; url: string
  */
 export class RepositorioOfertasSupabase implements RepositorioOfertas {
   private base: string;
-  constructor(url: string, private chave: string, private http: Fetch = fetch) {
+  constructor(url: string, private chave: string, private http: Fetch = fetch, private cap?: Capacidades) {
     this.base = `${url.replace(/\/+$/, "")}/rest/v1`;
   }
 
@@ -32,8 +33,23 @@ export class RepositorioOfertasSupabase implements RepositorioOfertas {
   private agora = () => new Date().toISOString();
   private coletando = (id: string) => `ofertas?id=eq.${id}&status=eq.coletando`;
 
+  /** Igual a `fila/supabase.ts`: 4 argumentos (0020, exige também a sessão do Swipe Offers) ou, sem a migração, 1. */
+  private async rpcPegar(worker: string): Promise<LinhaOferta[] | LinhaOferta | null> {
+    if (this.cap) {
+      try {
+        return (await this.chamar("rpc/pegar_proxima_oferta", {
+          method: "POST",
+          corpo: { p_worker: worker, p_versao: this.cap.versao, p_armazenamento: this.cap.armazenamento, p_sessao: this.cap.sessaoSwipe },
+        })) as LinhaOferta[] | LinhaOferta | null;
+      } catch (e) {
+        if (!funcaoNaoExiste(e)) throw e;
+      }
+    }
+    return (await this.chamar("rpc/pegar_proxima_oferta", { method: "POST", corpo: { p_worker: worker } })) as LinhaOferta[] | LinhaOferta | null;
+  }
+
   async pegarProxima(worker: string): Promise<OfertaPega | null> {
-    const linhas = (await this.chamar("rpc/pegar_proxima_oferta", { method: "POST", corpo: { p_worker: worker } })) as LinhaOferta[] | LinhaOferta | null;
+    const linhas = await this.rpcPegar(worker);
     const l = Array.isArray(linhas) ? linhas[0] : linhas;
     if (!l || !l.id) return null;
     return { id: l.id, fonte: l.fonte, fonteId: l.fonte_id, url: l.url, tentativas: l.tentativas };

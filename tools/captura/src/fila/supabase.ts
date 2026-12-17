@@ -1,3 +1,4 @@
+import { funcaoNaoExiste, type Capacidades } from "./capacidades.ts";
 import type { Pedido, RepositorioCapturas, ResultadoCaptura, TelaGravada, TravadasDevolvidas } from "./repositorio.ts";
 
 type Fetch = typeof fetch;
@@ -14,7 +15,7 @@ interface LinhaPedido {
  */
 export class RepositorioSupabase implements RepositorioCapturas {
   private base: string;
-  constructor(url: string, private chave: string, private http: Fetch = fetch) {
+  constructor(url: string, private chave: string, private http: Fetch = fetch, private cap?: Capacidades) {
     this.base = `${url.replace(/\/+$/, "")}/rest/v1`;
   }
 
@@ -33,10 +34,28 @@ export class RepositorioSupabase implements RepositorioCapturas {
   }
 
   async pegarProximo(worker: string): Promise<Pedido | null> {
-    const linhas = (await this.chamar("rpc/pegar_proxima_captura", { method: "POST", corpo: { p_worker: worker } })) as LinhaPedido[] | LinhaPedido | null;
+    const linhas = await this.rpcPegar(worker);
     const l = Array.isArray(linhas) ? linhas[0] : linhas;
     if (!l || !l.id) return null;
     return { id: l.id, url: l.url, idioma: l.idioma, nomeInterno: l.nome_interno, limites: l.limites ?? {}, tentativas: l.tentativas };
+  }
+
+  /**
+   * Com capacidades, usa a função de 3 argumentos (0020): o banco só entrega a worker em dia e com R2.
+   * Se ela não existe ainda (migração por aplicar), cai na de 1 argumento, que então ainda entrega.
+   * Depois da migração, a de 1 argumento devolve 0 linhas: um worker sem `cap` não recebe nada.
+   */
+  private async rpcPegar(worker: string): Promise<LinhaPedido[] | LinhaPedido | null> {
+    if (this.cap) {
+      try {
+        return (await this.chamar("rpc/pegar_proxima_captura", {
+          method: "POST", corpo: { p_worker: worker, p_versao: this.cap.versao, p_armazenamento: this.cap.armazenamento },
+        })) as LinhaPedido[] | LinhaPedido | null;
+      } catch (e) {
+        if (!funcaoNaoExiste(e)) throw e;
+      }
+    }
+    return (await this.chamar("rpc/pegar_proxima_captura", { method: "POST", corpo: { p_worker: worker } })) as LinhaPedido[] | LinhaPedido | null;
   }
 
   async registrarTela(id: string, indice: number, tela: TelaGravada): Promise<void> {
