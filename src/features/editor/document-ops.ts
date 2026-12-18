@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Block, BlockType } from "@/features/steps/blocks/schema";
+import type { BlockStyle } from "@/features/steps/blocks/style";
 import { QuizDocument, type Theme } from "@/features/quiz/document/schema";
 import type { Step, StepType } from "@/features/steps/schema";
 import { templateBlocks } from "@/features/steps/blocks/templates";
@@ -143,6 +145,8 @@ function withFreshIds(step: Step): Step {
       return { ...copy, variants: copy.variants.map((v) => ({ ...v, id: newId() })) };
     case "socialProof":
       return { ...copy, items: copy.items.map((i) => ({ ...i, id: newId() })) };
+    case "blocks":
+      return { ...copy, blocks: copy.blocks.map((b) => ({ ...b, id: newId() })) };
     default:
       return copy;
   }
@@ -197,4 +201,30 @@ export function issuesByStep(doc: QuizDocument): Record<string, EditorIssue[]> {
 export function errorAt(issues: EditorIssue[] | undefined, ...path: PropertyKey[]): string | undefined {
   const key = path.map(String).join(".");
   return issues?.find((issue) => issue.path.map(String).join(".") === key)?.message;
+}
+
+// Quantos blocos deste tipo existem no quiz (para avisar antes de "Usar em todos").
+export function countBlocks(doc: QuizDocument, type: BlockType): number {
+  return doc.steps.reduce((n, s) => n + (s.type === "blocks" ? s.blocks.filter((b) => b.type === type).length : 0), 0);
+}
+
+/**
+ * "Usar em todos deste tipo": o estilo vai para `theme.blockStyles[type]` e cada bloco do tipo perde o estilo próprio.
+ * A posição livre (fixa) é de cada bloco e fica.
+ */
+export function applyStyleToAll(doc: QuizDocument, type: BlockType, style: BlockStyle): QuizDocument {
+  const { position, ...rest } = style;
+  const forType: BlockStyle = position && position.mode !== "fixa" ? { ...rest, position } : rest;
+  const keepPosition = (b: Block): Block => {
+    const own = b.style as BlockStyle | undefined;
+    const fixed = own?.position?.mode === "fixa" ? { position: own.position } : undefined;
+    const without = { ...b } as Block & { style?: unknown };
+    delete without.style;
+    return (fixed ? { ...without, style: fixed } : without) as Block;
+  };
+  return {
+    ...doc,
+    theme: { ...doc.theme, blockStyles: { ...doc.theme.blockStyles, [type]: forType } },
+    steps: doc.steps.map((s) => (s.type === "blocks" ? { ...s, blocks: s.blocks.map((b) => (b.type === type ? keepPosition(b) : b)) } : s)),
+  };
 }

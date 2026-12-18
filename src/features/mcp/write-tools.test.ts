@@ -258,6 +258,19 @@ describe("edição direta", () => {
     expect(doc.offers).toEqual([{ id: offer.ofertaId, provider: "hotmart", productId: "P1", fullPriceUrl: CHECKOUT_PENDENTE }]);
   });
 
+  it("editar_tema sem blockStyles mantém o estilo por tipo; {} apaga", async () => {
+    const t = await token();
+    const created = await novo(t);
+    const quizId = created.quizId;
+    let revisao = created.revisao;
+    const theme = (await repo.findById(quizId))!.draftDocument.theme;
+    revisao = (await call("editar_tema", { quizId, revisao, tema: { ...theme, blockStyles: { button: { background: "#00AA00" } } } }, t)).revisao;
+    revisao = (await call("editar_tema", { quizId, revisao, tema: { ...theme, radius: 3 } }, t)).revisao;
+    expect((await repo.findById(quizId))!.draftDocument.theme.blockStyles).toEqual({ button: { background: "#00AA00" } });
+    await call("editar_tema", { quizId, revisao, tema: { ...theme, blockStyles: {} } }, t);
+    expect((await repo.findById(quizId))!.draftDocument.theme.blockStyles).toBeUndefined();
+  });
+
   it("20 escritas por minuto por token", async () => {
     const t = await token();
     for (let i = 0; i < 20; i++) await call("criar_quiz", { nome: `Q${i}`, origem: { tipo: "vazio" } }, t);

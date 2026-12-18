@@ -50,6 +50,7 @@ export function QuizPlayer({
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
   const [lead, setLead] = useState<{ firstName?: string }>();
+  const [seenSteps] = useState(() => new Set<string>());
   // Ref para `track` não mudar de identidade a cada render (steps é recalculado sempre).
   const stepsRef = useRef(steps);
   useEffect(() => {
@@ -165,6 +166,8 @@ export function QuizPlayer({
             purchasesEndpoint,
             track,
             onLead: (firstName) => setLead({ firstName }),
+            blockStyles: doc.theme.blockStyles,
+            seenSteps,
           }}
         />
       </main>

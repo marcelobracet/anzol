@@ -1,4 +1,6 @@
 import type { Offer } from "@/features/quiz/document/schema";
+import type { BlockType } from "@/features/steps/blocks/schema";
+import type { BlockStyle } from "@/features/steps/blocks/style";
 import type { Step } from "@/features/steps/schema";
 import type { EditorIssue } from "../document-ops";
 
@@ -13,4 +15,6 @@ export type StepFormProps<S extends Step = Step> = {
   // Bloco aberto na etapa de blocos, compartilhado com a prévia (clicar lá abre aqui).
   activeBlockId?: string | null;
   onActiveBlock?: (id: string | null) => void;
+  // "Usar em todos": grava o estilo no tema para o tipo e tira o estilo próprio de cada bloco dele.
+  onApplyStyleToAll?: (type: BlockType, style: BlockStyle) => void;
 };

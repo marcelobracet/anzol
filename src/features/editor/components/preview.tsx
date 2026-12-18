@@ -108,6 +108,8 @@ export function Preview({
                 steps={doc.steps}
                 cloudName={cloudName}
                 chrome={chrome}
+                blockStyles={doc.theme.blockStyles}
+                locale={locale}
                 {...blocks}
               />
             ) : (

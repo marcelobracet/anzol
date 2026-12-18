@@ -1,4 +1,4 @@
-import { timerOf, videoOf } from "@/features/steps/interactive";
+import { optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
 import type { QuizDocument } from "./schema";
 
 export type PublishIssue = { code: string; stepId?: string; message: string };
@@ -26,9 +26,33 @@ function markerMessage(marker: string, position: number): string {
   return `Etapa ${position}: ${what}. Depois de resolver, apague ${marker} do nome da etapa.`;
 }
 
+// Regra por resposta precisa apontar para uma pergunta visível que vem antes, com opções que existem.
+function blockRuleIssues(doc: QuizDocument): PublishIssue[] {
+  const issues: PublishIssue[] = [];
+  doc.steps.forEach((step, index) => {
+    if (step.type !== "blocks" || step.hidden) return;
+    for (const block of step.blocks) {
+      const when = block.rules && "when" in block.rules ? block.rules.when : undefined;
+      if (!when) continue;
+      const at = doc.steps.findIndex((s) => s.id === when.stepId);
+      const target = at >= 0 ? doc.steps[at] : undefined;
+      const options = target && optionsOf(target);
+      const ok = target && !target.hidden && at < index && options && when.optionIds.every((id) => options.options.some((o) => o.id === id));
+      if (!ok) {
+        issues.push({
+          code: "block-rule-invalid",
+          stepId: step.id,
+          message: `Etapa ${index + 1}: um bloco aparece por uma resposta que não existe, está oculta ou vem depois. Troque a regra na aba Regras do bloco.`,
+        });
+      }
+    }
+  });
+  return issues;
+}
+
 // Regras de negócio que só valem na publicação. O rascunho pode estar incompleto.
 export function validateForPublish(doc: QuizDocument, now: Date = new Date()): PublishIssue[] {
-  const issues: PublishIssue[] = playbookMarkerIssues(doc);
+  const issues: PublishIssue[] = [...playbookMarkerIssues(doc), ...blockRuleIssues(doc)];
   const visible = doc.steps.filter((s) => !s.hidden);
   if (visible.length === 0) {
     return [...issues, { code: "no-visible-steps", message: "O quiz precisa de ao menos um step visível" }];

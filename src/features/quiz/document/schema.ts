@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
+import { BlockTypeEnum } from "@/features/steps/blocks/schema";
+import { BlockStyle } from "@/features/steps/blocks/style";
 import { Step } from "@/features/steps/schema";
 import { Hex, HttpsUrl, Id, ImageMedia, newId } from "@/features/steps/shared/primitives";
 import { GA4_ID } from "@/features/tracking/ga4-events";
@@ -21,6 +23,8 @@ export const Theme = z.object({
   logo: ImageMedia.optional(),
   radius: z.number().int().min(0).max(32),
   background: PageBackground.optional(),
+  // Estilo padrão por tipo de bloco. O bloco vence o tipo, campo a campo; o tipo vence o tema.
+  blockStyles: z.partialRecord(BlockTypeEnum, BlockStyle).optional(),
 });
 export type Theme = z.infer<typeof Theme>;
 
@@ -61,6 +65,14 @@ function integrityIssues(doc: { steps: Step[]; offers: Offer[] }): Issue[] {
     const offerId = videoOf(step)?.cta.offerId ?? timerOf(step)?.offerId ?? null;
     if (offerId && !offerIds.has(offerId)) {
       issues.push({ message: `Oferta inexistente: ${offerId}`, path: ["steps", index] });
+    }
+    // Botão de checkout só abre oferta cadastrada.
+    if (step.type === "blocks") {
+      step.blocks.forEach((block, b) => {
+        if (block.type === "button" && block.action.type === "checkout" && !offerIds.has(block.action.offerId)) {
+          issues.push({ message: `Oferta inexistente: ${block.action.offerId}`, path: ["steps", index, "blocks", b, "action", "offerId"] });
+        }
+      });
     }
   });
   return issues;
