@@ -98,7 +98,14 @@ function documentSummary(doc: QuizDocument) {
     modo: doc.settings.mode,
     tema_resumo: { cor_primaria: t.colors?.primary, fonte: t.font, raio: t.radius },
     ofertas: doc.offers.map((o) => ({ offerId: o.id, nome: o.productId ? `${o.provider} ${o.productId}` : o.provider })),
-    etapas: doc.steps.map((s) => ({ stepId: s.id, tipo: s.type, titulo: s.name, oculta: !!s.hidden, ...(offerOf(s) ? { oferta: offerOf(s) } : {}) })),
+    etapas: doc.steps.map((s) => ({
+      stepId: s.id,
+      tipo: s.type,
+      titulo: s.name,
+      oculta: !!s.hidden,
+      ...(offerOf(s) ? { oferta: offerOf(s) } : {}),
+      ...(s.review ? { estado: s.review.state === "ok" ? "tudo_certo" : "precisa_atencao", ...(s.review.note ? { nota: s.review.note } : {}) } : {}),
+    })),
   };
 }
 

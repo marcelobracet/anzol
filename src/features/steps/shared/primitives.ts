@@ -81,9 +81,19 @@ export const StepBackground = z.object({
 });
 export type StepBackground = z.infer<typeof StepBackground>;
 
+// Marca de revisão do Studio: quem monta o quiz diz se a etapa está pronta ou precisa de atenção.
+// Só o Studio lê; a página publicada ignora.
+export const STEP_REVIEW_STATES = ["ok", "attention"] as const;
+export const StepReview = z.object({
+  state: z.enum(STEP_REVIEW_STATES),
+  note: z.string().trim().min(1).max(200).optional(), // o que falta, ex.: "trocar a foto"
+});
+export type StepReview = z.infer<typeof StepReview>;
+
 export const StepBase = z.object({
   id: Id,
   name: z.string().min(1).max(80), // rótulo interno no Studio e no funil
   hidden: z.boolean().default(false),
   background: StepBackground.optional(),
+  review: StepReview.optional(),
 });

@@ -2,10 +2,10 @@
 
 import type { ComponentType } from "react";
 import type { Step, StepType } from "@/features/steps/schema";
-import { NumberField, OptionalColorField, TextField } from "../components/fields";
+import { NumberField, OptionalColorField, SegmentedField, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { errorAt, STEP_TYPE_LABELS } from "../document-ops";
-import { STEP_TYPE_ICONS } from "../components/step-list";
+import { REVIEW_LABELS, STEP_TYPE_ICONS } from "../components/step-list";
 import type { StepFormProps } from "./form-props";
 import { BlocksForm } from "./blocks-form";
 import { InfoForm } from "./info-form";
@@ -52,6 +52,7 @@ export function StepForm(props: StepFormProps) {
         onChange={(name) => onChange({ ...step, name })}
         error={errorAt(issues, "name")}
       />
+      <ReviewField step={step} onChange={onChange} />
       <Form {...props} />
       {step.type !== "vsl" && <StepBackgroundForm {...props} />}
     </div>
@@ -92,5 +93,34 @@ function StepBackgroundForm({ step, onChange, cloudName }: StepFormProps) {
         )}
       </div>
     </details>
+  );
+}
+
+// Estado da etapa para a equipe: pronta ou com algo a resolver (com uma nota curta do quê).
+function ReviewField({ step, onChange }: Pick<StepFormProps, "step" | "onChange">) {
+  const state = step.review?.state ?? "none";
+  return (
+    <div className="grid gap-2 rounded-lg border bg-background p-3">
+      <SegmentedField
+        label="Estado da etapa"
+        value={state}
+        options={[
+          { value: "none", label: REVIEW_LABELS.none },
+          { value: "attention", label: REVIEW_LABELS.attention },
+          { value: "ok", label: REVIEW_LABELS.ok },
+        ]}
+        onChange={(next) => onChange({ ...step, review: next === "none" ? undefined : { state: next, ...(next === "attention" && step.review?.note ? { note: step.review.note } : {}) } })}
+      />
+      {state === "attention" && (
+        <TextField
+          label="O que falta"
+          maxLength={200}
+          placeholder="Ex.: trocar a foto, revisar o texto"
+          value={step.review?.note}
+          onChange={(note) => onChange({ ...step, review: { state: "attention", ...(note.trim() ? { note } : {}) } })}
+        />
+      )}
+      <p className="text-xs text-muted-foreground">Só a equipe vê. A página publicada não muda.</p>
+    </div>
   );
 }

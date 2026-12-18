@@ -336,8 +336,10 @@ export const WRITE_TOOLS = {
       const id = args.etapa.id;
       if (typeof id !== "string") throw new McpToolError("documento_invalido", "A etapa precisa do id", [{ caminho: "etapa.id", mensagem: "Obrigatório" }]);
       return edit(ctx, args, (doc) => {
-        indexOrThrow(doc, id);
-        return replaceStep(doc, args.etapa as unknown as Step);
+        const current = doc.steps[indexOrThrow(doc, id)];
+        // Quem não manda a marca de revisão (estado da etapa) não apaga a que a equipe pôs.
+        const next = args.etapa as unknown as Step;
+        return replaceStep(doc, "review" in args.etapa || !current.review ? next : { ...next, review: current.review });
       }, `Editar etapa ${id}`);
     },
   }),

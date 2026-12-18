@@ -19,6 +19,7 @@ import {
   moveStep,
   removeStep,
   replaceStep,
+  setStepReview,
   toggleHidden,
   updateSettings,
   updateTheme,
@@ -219,6 +220,7 @@ export function QuizEditor({
               if (id === selectedId) select(next.steps[0].id);
             }}
             onToggleHidden={(id) => update(toggleHidden(doc, id))}
+            onReview={(id, review) => update(setStepReview(doc, id, review))}
           />
         </aside>
 
