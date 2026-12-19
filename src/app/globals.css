@@ -261,3 +261,17 @@
   86% { transform: translateY(0); }
   92% { transform: translateY(-3px); }
 }
+
+/* Animação de qualquer bloco (style.animation). "appear" roda uma vez ao entrar; as outras repetem, leves. */
+@keyframes q-blk-appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.q-blk-appear { animation: q-blk-appear 0.4s ease-out both; }
+.q-blk-pulse { animation: cta-pulse 2s ease-in-out infinite; }
+.q-blk-glow { animation: cta-glow 2.2s ease-in-out infinite; }
+.q-blk-shake { animation: cta-shake 4s ease-in-out infinite; }
+.q-blk-bounce { animation: cta-bounce 3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [class*="q-blk-"] { animation: none; }
+}

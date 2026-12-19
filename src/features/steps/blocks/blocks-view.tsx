@@ -1,14 +1,27 @@
+"use client";
+
 import { Check, Clock, Droplet, Heart, Leaf, Shield, Smile, Sparkles, Star, Sun, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { goToCheckout } from "@/features/checkout/go-to-checkout";
 import { MediaView } from "@/features/media/components/media-view";
 import { VoiceNoteView } from "@/features/media/voice-note/voice-note-view";
-import { StickyCta } from "@/features/runtime/components/quiz-button";
+import { QuizButton, StickyCta } from "@/features/runtime/components/quiz-button";
 import { InlineText, RichText } from "@/features/runtime/components/rich-text";
 import { FONT_VARS } from "@/features/runtime/fonts";
+import { t } from "@/features/runtime/i18n";
 import { interpolate, type InterpolationContext } from "@/features/runtime/interpolate";
 import type { StepViewProps } from "../step-view-props";
 import { pickCard } from "./pick-card";
+import { isVisible, matchesAnswer, maxDelay, showsAutoButton } from "./rules";
+import { IDLE_FLOW, StepFlowContext, useStepFlow, type StepFlow } from "./step-flow";
 import type { Block, BlockIcon, BlocksStep } from "./schema";
 import {
+  animationClass,
+  blockBoxCss,
+  blockStyleCss,
+  resolveStyle,
+  type BlockStyle,
+  type BlockStyles,
   DEFAULT_FIXED_WIDTH,
   fixedPlacementCss,
   hasImageStyle,
@@ -17,7 +30,6 @@ import {
   imageFigureCss,
   isFixed,
   pickVariant,
-  textStyleCss,
   type FixedPosition,
 } from "./style";
 
@@ -34,10 +46,20 @@ export const ICONS: Record<BlockIcon, LucideIcon> = {
   shield: Shield,
 };
 
-function Card({ icon, title, body, ctx }: { icon: BlockIcon; title: string; body?: string; ctx: InterpolationContext }) {
+// Junta classes sem deixar espaço sobrando: sem estilo, o HTML sai igual ao de antes.
+const cx = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" ");
+
+// Estilo resolvido (tipo + bloco) em CSS. Sem estilo nenhum devolve `undefined`: o bloco desenha igual a antes.
+const boxed = (style: BlockStyle | undefined, themeBackground?: string): { style?: CSSProperties; className: string } => ({
+  style: blockStyleCss(style, themeBackground),
+  className: animationClass(style),
+});
+
+function Card({ icon, title, body, ctx, look }: { icon: BlockIcon; title: string; body?: string; ctx: InterpolationContext; look?: BlockStyle }) {
   const Icon = ICONS[icon];
+  const { style, className } = boxed(look, "var(--q-surface)");
   return (
-    <div className="flex gap-3 rounded-[var(--q-radius)] bg-[var(--q-surface)] p-4">
+    <div className={cx("flex gap-3 rounded-[var(--q-radius)] bg-[var(--q-surface)] p-4", className)} style={style}>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--q-primary)]/12 text-[var(--q-primary)]">
         <Icon className="size-[18px]" aria-hidden />
       </span>
@@ -56,37 +78,48 @@ function optionOrder(block: Extract<Block, { type: "answerCard" }>, ctx: Interpo
 
 type MediaBlock = Extract<Block, { type: "media" }>;
 type AnyMedia = NonNullable<MediaBlock["media"]>;
+type ButtonBlock = Extract<Block, { type: "button" }>;
 
 export const mediaWidth = (media: AnyMedia | undefined): number | undefined => (media && "displayWidth" in media ? media.displayWidth : undefined);
 export const isFixedBlock = (block: Block): block is MediaBlock & { position: FixedPosition } => block.type === "media" && isFixed(block.position);
+// Bloco preso embaixo (botão de hoje). Só o estilo de posição diz isso.
+export const isFooterBlock = (block: Block, blockStyles?: BlockStyles) =>
+  block.type !== "media" && resolveStyle(blockStyles, block)?.position?.mode === "rodape";
 
 // Imagem do bloco já resolvida pela resposta (variação) ou a padrão.
 export const pickMedia = (block: MediaBlock, ctx: InterpolationContext) => pickVariant(block.variants, ctx.answers)?.media ?? block.media;
 
-function MediaBlockView({ block, ctx, cloudName, priority, fixed }: { block: MediaBlock; ctx: InterpolationContext; cloudName?: string; priority?: boolean; fixed: boolean }) {
+function MediaBlockView({ block, ctx, cloudName, priority, fixed, look }: { block: MediaBlock; ctx: InterpolationContext; cloudName?: string; priority?: boolean; fixed: boolean; look?: BlockStyle }) {
   const media = pickMedia(block, ctx);
   if (!media) return null;
-  const caption = block.caption && <figcaption className="mt-2 text-sm opacity-70">{interpolate(block.caption, ctx)}</figcaption>;
+  // Na mídia, o texto do estilo vale para a legenda; a caixa (fundo, espaço, sombra) para o bloco.
+  const caption = block.caption && (
+    <figcaption className="mt-2 text-sm opacity-70" style={blockStyleCss(look ? { ...look, background: undefined, padding: undefined, shadow: undefined, width: undefined, minHeight: undefined } : undefined)}>
+      {interpolate(block.caption, ctx)}
+    </figcaption>
+  );
+  const box = look ? blockBoxCss({ background: look.background, padding: look.padding, shadow: look.shadow }) : undefined;
+  const anim = animationClass(look);
   // Sem estilo novo: caminho antigo, idêntico ao de antes.
   if (!fixed && !hasImageStyle(block)) {
     return (
-      <figure>
+      <figure className={anim || undefined} style={box}>
         <MediaView media={media} cloudName={cloudName} priority={priority} />
         {caption}
       </figure>
     );
   }
   const widthPct = mediaWidth(media) ?? 100;
-  const boxed = block.aspect && block.aspect !== "original";
+  const boxedImage = block.aspect && block.aspect !== "original";
   const zoomed = (block.crop?.zoom ?? 1) !== 1;
   return (
-    <figure style={imageFigureCss(block, widthPct, fixed)}>
+    <figure className={anim || undefined} style={{ ...imageFigureCss(block, widthPct, fixed), ...box }}>
       <div className="overflow-hidden" style={imageBoxCss(block)}>
         <div
           style={imageCropVars(block.crop)}
           className={`[&_img]:rounded-[inherit] [&_video]:rounded-[inherit] ${
-            boxed || block.crop ? "[&_img]:h-full [&_img]:object-cover [&_img]:[object-position:var(--op)] [&_video]:h-full [&_video]:object-cover [&_video]:[object-position:var(--op)]" : ""
-          } ${boxed ? "h-full" : ""} ${zoomed ? "[&_img]:origin-[var(--op)] [&_img]:scale-[var(--zoom)] [&_video]:origin-[var(--op)] [&_video]:scale-[var(--zoom)]" : ""}`}
+            boxedImage || block.crop ? "[&_img]:h-full [&_img]:object-cover [&_img]:[object-position:var(--op)] [&_video]:h-full [&_video]:object-cover [&_video]:[object-position:var(--op)]" : ""
+          } ${boxedImage ? "h-full" : ""} ${zoomed ? "[&_img]:origin-[var(--op)] [&_img]:scale-[var(--zoom)] [&_video]:origin-[var(--op)] [&_video]:scale-[var(--zoom)]" : ""}`}
         >
           <MediaView media={"displayWidth" in media ? { ...media, displayWidth: undefined } : media} cloudName={cloudName} priority={priority} />
         </div>
@@ -96,33 +129,95 @@ function MediaBlockView({ block, ctx, cloudName, priority, fixed }: { block: Med
   );
 }
 
-export function BlockView({ block, ctx, cloudName, priority }: { block: Block; ctx: InterpolationContext; cloudName?: string; priority?: boolean }) {
+// Selo: a pílula que a Pergunta tem acima do título.
+function BadgeView({ block, ctx, cloudName, look }: { block: Extract<Block, { type: "badge" }>; ctx: InterpolationContext; cloudName?: string; look?: BlockStyle }) {
+  if (!block.text && !block.image) return null;
+  const { style, className } = boxed(look);
+  return (
+    <span
+      className={`mx-auto flex w-fit items-center gap-2 rounded-full border border-[var(--q-accent)]/40 bg-[var(--q-accent)]/10 px-4 py-1 text-xs font-bold tracking-[0.14em] text-[var(--q-accent)] uppercase ${className}`}
+      style={style}
+    >
+      {block.image && (
+        <span className="w-5 shrink-0">
+          <MediaView media={block.image} cloudName={cloudName} sizes="20px" />
+        </span>
+      )}
+      {block.text && interpolate(block.text, ctx)}
+    </span>
+  );
+}
+
+export type ButtonHandlers = { onPress?: (block: ButtonBlock) => void; disabled?: (block: ButtonBlock) => boolean; busy?: boolean };
+
+function ButtonView({ block, ctx, look, locale, handlers }: { block: ButtonBlock; ctx: InterpolationContext; look?: BlockStyle; locale?: string; handlers?: ButtonHandlers }) {
+  const label = block.label ? interpolate(block.label, ctx) : t(locale ?? "pt", "continue");
+  const vars: Record<string, string> = {};
+  const color = (c: string | undefined) => (c && c !== "tema" ? c : undefined);
+  if (color(look?.background)) vars["--q-btn-bg"] = look!.background!;
+  if (color(look?.pressedBackground)) vars["--q-btn-pressed"] = look!.pressedBackground!;
+  if (color(look?.disabledBackground)) vars["--q-btn-disabled"] = look!.disabledBackground!;
+  // O fundo fica nas variáveis acima (o "Ao tocar" e o "Desativado" dependem delas), não no style direto.
+  const css = blockStyleCss(look ? { ...look, background: undefined } : undefined);
+  const disabled = handlers?.disabled?.(block) ?? false;
+  return (
+    <QuizButton
+      aria-busy={handlers?.busy || undefined}
+      disabled={disabled}
+      onClick={handlers?.onPress ? () => handlers.onPress!(block) : undefined}
+      style={{ ...vars, ...css }}
+      className={`bg-[var(--q-btn-bg,var(--q-primary))] active:bg-[var(--q-btn-pressed,var(--q-btn-bg,var(--q-primary)))] disabled:bg-[var(--q-btn-disabled,var(--q-btn-bg,var(--q-primary)))] ${animationClass(look)}`}
+    >
+      {label}
+    </QuizButton>
+  );
+}
+
+type BlockViewProps = {
+  block: Block;
+  ctx: InterpolationContext;
+  cloudName?: string;
+  priority?: boolean;
+  blockStyles?: BlockStyles;
+  locale?: string;
+  buttons?: ButtonHandlers;
+};
+
+export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons }: BlockViewProps) {
+  const look = resolveStyle(blockStyles, block);
   switch (block.type) {
-    case "title":
+    case "title": {
+      const { style, className } = boxed(look);
       return (
-        <h1 className="text-2xl leading-tight font-bold text-balance" style={textStyleCss(block.style)}>
+        <h1 className={cx("text-2xl leading-tight font-bold text-balance", className)} style={style}>
           <InlineText text={pickVariant(block.variants, ctx.answers)?.text ?? block.text} ctx={ctx} accent />
         </h1>
       );
-    case "text":
-      return <RichText text={pickVariant(block.variants, ctx.answers)?.text ?? block.body} ctx={ctx} className="text-base leading-relaxed opacity-90" style={textStyleCss(block.style)} />;
+    }
+    case "text": {
+      const { style, className } = boxed(look);
+      return <RichText text={pickVariant(block.variants, ctx.answers)?.text ?? block.body} ctx={ctx} className={cx("text-base leading-relaxed opacity-90", className)} style={style} />;
+    }
     case "card":
-      return <Card icon={block.icon} title={block.title} body={block.body} ctx={ctx} />;
+      return <Card icon={block.icon} title={block.title} body={block.body} ctx={ctx} look={look} />;
     case "answerCard": {
       const content = pickCard(block, ctx.answers, optionOrder(block, ctx));
-      return <Card icon={block.icon} title={content.title} body={content.body} ctx={ctx} />;
+      return <Card icon={block.icon} title={content.title} body={content.body} ctx={ctx} look={look} />;
     }
-    case "quote":
+    case "quote": {
+      const { style, className } = boxed(look, "var(--q-surface)");
       return (
-        <figure className="rounded-[var(--q-radius)] bg-[var(--q-surface)] p-4">
+        <figure className={cx("rounded-[var(--q-radius)] bg-[var(--q-surface)] p-4", className)} style={style}>
           <p className="text-[var(--q-accent)]" aria-label="5 de 5 estrelas">★★★★★</p>
           <blockquote className="mt-2 text-base leading-relaxed">{interpolate(block.text, ctx)}</blockquote>
           {block.author && <figcaption className="mt-2 text-sm opacity-70">{interpolate(block.author, ctx)}</figcaption>}
         </figure>
       );
-    case "timeline":
+    }
+    case "timeline": {
+      const { style, className } = boxed(look, "var(--q-surface)");
       return (
-        <ol className="grid gap-3 rounded-[var(--q-radius)] bg-[var(--q-surface)] p-4">
+        <ol className={cx("grid gap-3 rounded-[var(--q-radius)] bg-[var(--q-surface)] p-4", className)} style={style}>
           {block.items.map((item, i) => (
             <li key={i} className="flex items-center gap-3 text-sm">
               <span className="size-2.5 shrink-0 rounded-full bg-[var(--q-primary)]" aria-hidden />
@@ -131,18 +226,32 @@ export function BlockView({ block, ctx, cloudName, priority }: { block: Block; c
           ))}
         </ol>
       );
-    case "voiceNote":
-      return block.voiceNote.audio ? <VoiceNoteView note={block.voiceNote} /> : null;
+    }
+    case "voiceNote": {
+      if (!block.voiceNote.audio) return null;
+      const { style, className } = boxed(look);
+      return style || className ? (
+        <div className={className} style={style}>
+          <VoiceNoteView note={block.voiceNote} />
+        </div>
+      ) : (
+        <VoiceNoteView note={block.voiceNote} />
+      );
+    }
     case "media":
-      return <MediaBlockView block={block} ctx={ctx} cloudName={cloudName} priority={priority} fixed={isFixedBlock(block)} />;
+      return <MediaBlockView block={block} ctx={ctx} cloudName={cloudName} priority={priority} fixed={isFixedBlock(block)} look={look} />;
+    case "badge":
+      return <BadgeView block={block} ctx={ctx} cloudName={cloudName} look={look} />;
+    case "button":
+      return <ButtonView block={block} ctx={ctx} look={look} locale={locale} handlers={buttons} />;
   }
 }
 
 // Imagens fixas ficam por cima da etapa. Com "sticky", acompanham a rolagem (caixa da altura da tela que gruda no topo).
-export function FixedLayer({ blocks, ctx, cloudName }: { blocks: (MediaBlock & { position: FixedPosition })[]; ctx: InterpolationContext; cloudName?: string }) {
+export function FixedLayer({ blocks, ctx, cloudName, blockStyles }: { blocks: (MediaBlock & { position: FixedPosition })[]; ctx: InterpolationContext; cloudName?: string; blockStyles?: BlockStyles }) {
   const placed = (block: MediaBlock & { position: FixedPosition }) => (
     <div key={block.id} className="pointer-events-auto" style={fixedPlacementCss(block.position, mediaWidth(pickMedia(block, ctx)) ?? DEFAULT_FIXED_WIDTH)}>
-      <BlockView block={block} ctx={ctx} cloudName={cloudName} />
+      <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
     </div>
   );
   const still = blocks.filter((b) => !b.position.sticky);
@@ -156,16 +265,89 @@ export function FixedLayer({ blocks, ctx, cloudName }: { blocks: (MediaBlock & {
   );
 }
 
-export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast }: StepViewProps<BlocksStep>) {
+// Quantos segundos a etapa está aberta, até o maior `delaySec` dos blocos. Revisitar mostra tudo na hora.
+function useElapsed(limit: number, revisit: boolean): number {
+  const [elapsed, setElapsed] = useState(revisit || limit === 0 ? Number.POSITIVE_INFINITY : 0);
+  useEffect(() => {
+    if (revisit || limit === 0) return;
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const seconds = (Date.now() - start) / 1000;
+      setElapsed(seconds >= limit ? Number.POSITIVE_INFINITY : seconds);
+      if (seconds >= limit) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [limit, revisit]);
+  return elapsed;
+}
+
+export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, runtime }: StepViewProps<BlocksStep>) {
+  const { blockStyles, locale } = { blockStyles: runtime.blockStyles, locale: runtime.locale };
+  const [revisit] = useState(() => runtime.seenSteps?.has(step.id) ?? false);
+  useEffect(() => {
+    runtime.seenSteps?.add(step.id);
+  }, [runtime.seenSteps, step.id]);
+  const elapsed = useElapsed(maxDelay(step.blocks), revisit);
+  const [flow, register] = useState<StepFlow | null>(null);
+  const flowApi = useMemo(() => ({ flow: flow ?? IDLE_FLOW, register }), [flow]);
+
+  const visible = step.blocks.filter((b) => isVisible(b, ctx.answers, elapsed));
+  const footer = visible.filter((b) => isFooterBlock(b, blockStyles));
+  const inline = visible.filter((b) => !isFixedBlock(b) && !isFooterBlock(b, blockStyles));
+  const autoButton = !isLast && showsAutoButton(step.blocks, ctx.answers);
+  const current = flow ?? IDLE_FLOW;
+
+  const advance = () => {
+    if (current.busy || !current.ready) return;
+    if (current.submit) current.submit();
+    else dispatch({ type: "next" });
+  };
+  const buttons: ButtonHandlers = {
+    busy: current.busy,
+    disabled: (b) => b.action.type === "advance" && (!current.ready || current.busy),
+    onPress: (b) => {
+      if (b.action.type === "advance") return advance();
+      const offerId = b.action.offerId;
+      const offer = runtime.offers.find((o) => o.id === offerId);
+      if (!offer) return;
+      void runtime.track("checkout_click", step.id);
+      goToCheckout(offer, runtime.embedded);
+    },
+  };
+  const autoLabel = step.ctaLabel ? interpolate(step.ctaLabel, ctx) : t(locale, "continue");
+  const autoCta = (
+    <QuizButton disabled={!current.ready || current.busy} aria-busy={current.busy || undefined} onClick={advance}>
+      {autoLabel}
+    </QuizButton>
+  );
+  // Na última etapa, o botão que avança não aparece (como o de hoje); o de checkout aparece.
+  const shown = (b: Block) => !(isLast && b.type === "button" && b.action.type === "advance");
+
   return (
-    <>
-      <div className="relative grid gap-4" style={FONT_VARS}>
-        {step.blocks.filter((b) => !isFixedBlock(b)).map((block, i) => (
-          <BlockView key={block.id} block={block} ctx={ctx} cloudName={cloudName} priority={isFirst && i < 2} />
+    <StepFlowContext.Provider value={flowApi}>
+      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={FONT_VARS}>
+        {inline.filter(shown).map((block, i) => (
+          <BlockView key={block.id} block={block} ctx={ctx} cloudName={cloudName} priority={isFirst && i < 2} blockStyles={blockStyles} locale={locale} buttons={buttons} />
         ))}
-        <FixedLayer blocks={step.blocks.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} />
+        <FixedLayer blocks={visible.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
       </div>
-      {!isLast && <StickyCta onClick={() => dispatch({ type: "next" })}>{interpolate(step.ctaLabel, ctx)}</StickyCta>}
-    </>
+      {footer.some(shown) ? (
+        <div className="sticky bottom-0 -mx-4 mt-auto grid gap-2 bg-gradient-to-t from-[var(--q-bg)] via-[var(--q-bg)] to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {footer.filter(shown).map((block) => (
+            <BlockView key={block.id} block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} buttons={buttons} />
+          ))}
+          {autoButton && autoCta}
+        </div>
+      ) : (
+        autoButton && (
+          // Sem bloco no rodapé: o mesmo botão preso de antes.
+          <StickyCta disabled={!current.ready || current.busy} aria-busy={current.busy || undefined} onClick={advance}>
+            {autoLabel}
+          </StickyCta>
+        )
+      )}
+    </StepFlowContext.Provider>
   );
 }
+
+export { useStepFlow, matchesAnswer };

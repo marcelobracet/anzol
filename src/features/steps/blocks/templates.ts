@@ -21,6 +21,10 @@ export function newBlock(type: BlockType): Block {
       return { id, type };
     case "voiceNote":
       return { id, type, voiceNote: { senderName: "Equipe", senderColor: "#1f9d55", ambience: { kind: "none", volume: 20 } } };
+    case "button":
+      return { id, type, action: { type: "advance" } };
+    case "badge":
+      return { id, type, text: "Teste gratuito", placement: "flow" };
   }
 }
 

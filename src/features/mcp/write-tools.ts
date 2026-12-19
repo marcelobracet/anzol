@@ -27,6 +27,17 @@ import type { McpQuizFlagRepository } from "./repository";
 import type { Principal } from "./token-service";
 
 /** Tudo que as ferramentas de escrita usam. Nenhuma publica, faz rollback, arquiva ou mexe em domínio, experimento, Pixel, GA4 ou checkout. */
+// Quem manda o tema sem blockStyles (clientes antigos) não apaga o estilo por tipo; {} apaga.
+function themeKeepingBlockStyles(current: QuizDocument["theme"], next: Record<string, unknown>): QuizDocument["theme"] {
+  const theme = { ...next } as QuizDocument["theme"] & { blockStyles?: unknown };
+  if (!("blockStyles" in next)) {
+    if (current.blockStyles) theme.blockStyles = current.blockStyles;
+  } else if (next.blockStyles && typeof next.blockStyles === "object" && Object.keys(next.blockStyles).length === 0) {
+    delete theme.blockStyles;
+  }
+  return theme as QuizDocument["theme"];
+}
+
 export type WriteDeps = {
   quizzes: {
     findById(id: string): Promise<QuizRecord | null>;
@@ -396,10 +407,11 @@ export const WRITE_TOOLS = {
   }),
 
   editar_tema: tool({
-    description: "Troca o tema inteiro (cores, fonte, raio, logo, fundo), no formato de ver_tema.",
+    description:
+      "Troca o tema inteiro (cores, fonte, raio, logo, fundo), no formato de ver_tema. blockStyles (estilo padrão por tipo de bloco): ausente mantém o atual, {} apaga.",
     input: { quizId, revisao, proposta_id: propostaId, tema: z.record(z.string(), z.unknown()) },
     async run(args, ctx) {
-      return edit(ctx, args, (doc) => updateTheme(doc, args.tema as unknown as QuizDocument["theme"]), "Editar tema");
+      return edit(ctx, args, (doc) => updateTheme(doc, themeKeepingBlockStyles(doc.theme, args.tema)), "Editar tema");
     },
   }),
 

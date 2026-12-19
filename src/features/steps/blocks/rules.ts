@@ -1,0 +1,33 @@
+import type { Answers } from "@/features/runtime/engine";
+import type { Block } from "./schema";
+import type { BlockRules } from "./style";
+
+type WithRules = { rules?: BlockRules | Omit<BlockRules, "when"> };
+
+// Regra por resposta: aparece se a pessoa marcou qualquer uma das opções. Sem resposta, não aparece.
+export function matchesAnswer(rules: WithRules["rules"], answers: Answers): boolean {
+  const when = rules && "when" in rules ? rules.when : undefined;
+  if (!when) return true;
+  const chosen = answers[when.stepId] ?? [];
+  return when.optionIds.some((id) => chosen.includes(id));
+}
+
+// Regra por tempo: `elapsed` é quanto tempo a etapa está aberta, em segundos.
+export const delayPassed = (rules: WithRules["rules"], elapsed: number): boolean => !rules?.delaySec || elapsed >= rules.delaySec;
+
+export const isVisible = (block: WithRules, answers: Answers, elapsed: number) => matchesAnswer(block.rules, answers) && delayPassed(block.rules, elapsed);
+
+export const maxDelay = (blocks: readonly WithRules[]) => blocks.reduce((max, b) => Math.max(max, b.rules?.delaySec ?? 0), 0);
+
+export const hasRules = (block: Block) => Boolean("rules" in block && block.rules && ((("when" in block.rules) && block.rules.when) || block.rules.delaySec));
+
+// Botões que avançam e que a regra por resposta deixa aparecer. Esperar `delaySec` não conta como sumir.
+export function advanceButtons(blocks: readonly Block[], answers: Answers) {
+  return blocks.filter((b): b is Extract<Block, { type: "button" }> => b.type === "button" && b.action.type === "advance" && matchesAnswer(b.rules, answers));
+}
+
+/**
+ * O botão automático da etapa aparece quando nenhum bloco Botão que avança pode aparecer:
+ * assim a pessoa nunca fica presa.
+ */
+export const showsAutoButton = (blocks: readonly Block[], answers: Answers) => advanceButtons(blocks, answers).length === 0;

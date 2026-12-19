@@ -10,7 +10,9 @@ import { BLOCK_ICONS, type Block, type BlockIcon, type BlocksStep, type BlockTyp
 import { BLOCK_TEMPLATES, newBlock, templateBlocks, type BlockTemplate } from "@/features/steps/blocks/templates";
 import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
-import { SelectField, SortableItem, TextField } from "../components/fields";
+import type { BlockStyle } from "@/features/steps/blocks/style";
+import { BoxStyleFields, RulesFields } from "../components/block-common-fields";
+import { SegmentedField, SelectField, SortableItem, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { VoiceNoteField } from "../components/voice-note-field";
 import { ImageStyleFields, MediaVariantsFields, TextStyleFields, TextVariantsFields } from "../components/block-style-fields";
@@ -28,6 +30,8 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   timeline: "Linha do tempo",
   media: "Imagem ou GIF",
   voiceNote: "Áudio do WhatsApp",
+  button: "Botão",
+  badge: "Selo",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
 const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
@@ -52,6 +56,10 @@ function summary(block: Block): string {
       return block.caption ?? (block.media ? "Imagem" : "Sem imagem");
     case "voiceNote":
       return block.voiceNote.audio ? block.voiceNote.senderName : "Sem áudio";
+    case "button":
+      return `${block.label ?? "Continuar"} · ${block.action.type === "checkout" ? "checkout" : "avança"}`;
+    case "badge":
+      return block.text ?? (block.image ? "Imagem" : "Vazio");
   }
 }
 
@@ -125,13 +133,14 @@ function AnswerCardFields({ block, update, questions }: { block: Extract<Block, 
   );
 }
 
-function BlockFields({ block, update, questions, cloudName, quizId, steps, stepId }: { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string; steps: Step[]; stepId: string }) {
+type FieldsProps = { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string; steps: Step[]; stepId: string; offers: StepFormProps["offers"] };
+
+function BlockFields({ block, update, questions, cloudName, quizId, steps, stepId, offers }: FieldsProps) {
   switch (block.type) {
     case "title":
       return (
         <>
           <RichTextEditor label="Título" rows={2} maxLength={500} hint="==trecho== fica na cor de destaque" value={block.text} steps={steps} stepId={stepId} onChange={(text) => update({ ...block, text })} />
-          <TextStyleFields style={block.style} onChange={(style) => update({ ...block, style })} />
           <TextVariantsFields noun="Título" variants={block.variants} questions={questions} onChange={(variants) => update({ ...block, variants })} />
         </>
       );
@@ -139,7 +148,6 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
       return (
         <>
           <RichTextEditor label="Texto" value={block.body} steps={steps} stepId={stepId} hint={RICH_TEXT_HINT} onChange={(body) => update({ ...block, body })} />
-          <TextStyleFields style={block.style} onChange={(style) => update({ ...block, style })} />
           <TextVariantsFields noun="Texto" variants={block.variants} questions={questions} onChange={(variants) => update({ ...block, variants })} />
         </>
       );
@@ -178,17 +186,99 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
         <>
           <MediaField label="Imagem ou GIF" value={block.media} cloudName={cloudName} onChange={(media) => update({ ...block, media })} />
           <TextField label="Legenda" value={block.caption} onChange={(caption) => update({ ...block, caption: caption || undefined })} />
-          <ImageStyleFields block={block} onChange={update} />
           <MediaVariantsFields block={block} onChange={update} questions={questions} cloudName={cloudName} />
         </>
       );
     case "voiceNote":
       // Remover dentro do campo volta ao padrão; para tirar o bloco, use a lixeira.
       return <VoiceNoteField value={block.voiceNote} quizId={quizId} onChange={(voiceNote) => update({ ...block, voiceNote: voiceNote ?? newBlockVoice() })} />;
+    case "button":
+      return (
+        <>
+          <TextField label="Texto" placeholder="Continuar" value={block.label} onChange={(label) => update({ ...block, label: label || undefined })} />
+          <SegmentedField
+            label="Ao tocar"
+            value={block.action.type}
+            options={[{ value: "advance", label: "Avança" }, ...(offers.length ? [{ value: "checkout" as const, label: "Abre o checkout" }] : [])]}
+            onChange={(type) => update({ ...block, action: type === "checkout" && offers[0] ? { type, offerId: offers[0].id } : { type: "advance" } })}
+          />
+          {!offers.length && <p className="text-xs text-muted-foreground">Para o botão levar ao checkout, cadastre uma oferta na aba Ofertas.</p>}
+          {block.action.type === "checkout" && (
+            <SelectField
+              label="Oferta"
+              value={block.action.offerId}
+              options={offers.map((o, i) => ({ value: o.id, label: `Oferta ${i + 1} · ${o.provider}` }))}
+              onChange={(offerId) => update({ ...block, action: { type: "checkout", offerId } })}
+            />
+          )}
+          {block.action.type === "advance" && <p className="text-xs text-muted-foreground">Na última etapa, o botão que avança não aparece.</p>}
+        </>
+      );
+    case "badge":
+      return (
+        <>
+          <TextField label="Texto" value={block.text} onChange={(text) => update({ ...block, text: text || undefined })} />
+          <MediaField
+            label="Ícone (opcional)"
+            value={block.image}
+            allowAnimated={false}
+            sizing={false}
+            cloudName={cloudName}
+            onChange={(image) => update({ ...block, image: image?.kind === "image" ? image : undefined })}
+          />
+        </>
+      );
   }
 }
 
-export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = [], activeBlockId, onActiveBlock }: StepFormProps<BlocksStep>) {
+const TABS = [
+  ["content", "Conteúdo"],
+  ["style", "Estilo"],
+  ["rules", "Regras"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+// As mesmas três abas em todo bloco.
+function BlockEditor(props: FieldsProps & { previous: QuestionStep[]; onApplyToAll?: (style: BlockStyle) => void }) {
+  const { block, update, previous, onApplyToAll, questions } = props;
+  const [tab, setTab] = useState<Tab>("content");
+  const style = (block.style ?? undefined) as BlockStyle | undefined;
+  const setStyle = (next: BlockStyle | undefined) => update({ ...block, style: next } as Block);
+  return (
+    <>
+      <div role="tablist" aria-label="Seções do bloco" className="flex rounded-md border p-0.5 text-xs font-medium">
+        {TABS.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => setTab(value)}
+            className={`flex-1 rounded px-2 py-1 ${tab === value ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "content" && <BlockFields {...props} />}
+      {tab === "style" && (
+        <>
+          {block.type === "media" && <ImageStyleFields block={block} onChange={update} />}
+          <TextStyleFields style={style} onChange={(next) => setStyle(next as BlockStyle | undefined)} />
+          <BoxStyleFields block={block} style={style} onChange={setStyle} onApplyToAll={onApplyToAll && style ? () => onApplyToAll(style) : undefined} />
+        </>
+      )}
+      {tab === "rules" && (
+        <>
+          <RulesFields rules={block.rules} onChange={(rules) => update({ ...block, rules } as Block)} questions={previous} allowAnswerRule />
+          {questions.length > previous.length && <p className="text-xs text-muted-foreground">Só aparecem perguntas que vêm antes desta etapa.</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = [], offers, activeBlockId, onActiveBlock, onApplyStyleToAll }: StepFormProps<BlocksStep>) {
   const dndId = useId();
   const [localOpen, setLocalOpen] = useState<string | null>(step.blocks[0]?.id ?? null);
   // Com a prévia ligada, o bloco aberto vem de fora (clicar na prévia abre aqui).
@@ -199,6 +289,8 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const questions = steps.filter((s): s is QuestionStep => s.type === "question");
+  const here = steps.findIndex((s) => s.id === step.id);
+  const previous = (here < 0 ? steps : steps.slice(0, here)).filter((s): s is QuestionStep => s.type === "question");
   const blocks = step.blocks;
   const setBlocks = (next: Block[]) => onChange({ ...step, blocks: next });
 
@@ -278,7 +370,18 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                       </div>
                       {expanded && (
                         <div className="grid gap-3">
-                          <BlockFields block={block} update={update} questions={questions} cloudName={cloudName} quizId={quizId} steps={steps} stepId={step.id} />
+                          <BlockEditor
+                            block={block}
+                            update={update}
+                            questions={questions}
+                            previous={previous}
+                            cloudName={cloudName}
+                            quizId={quizId}
+                            steps={steps}
+                            stepId={step.id}
+                            offers={offers}
+                            onApplyToAll={onApplyStyleToAll ? (style) => onApplyStyleToAll(block.type, style) : undefined}
+                          />
                         </div>
                       )}
                     </>
@@ -315,7 +418,23 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         </div>
       )}
 
-      <TextField label="Texto do botão" value={step.ctaLabel} onChange={(ctaLabel) => onChange({ ...step, ctaLabel })} error={errorAt(issues, "ctaLabel")} />
+      <TextField
+        label="Texto do botão automático"
+        hint="Some quando a etapa tem um bloco Botão que avança. Vazio: Continuar."
+        placeholder="Continuar"
+        value={step.ctaLabel}
+        onChange={(ctaLabel) => onChange({ ...step, ctaLabel: ctaLabel || undefined })}
+        error={errorAt(issues, "ctaLabel")}
+      />
+      <SegmentedField
+        label="Posição na tela"
+        value={step.verticalAlign ?? "top"}
+        options={[
+          { value: "top", label: "Topo" },
+          { value: "center", label: "Centro" },
+        ]}
+        onChange={(verticalAlign) => onChange({ ...step, verticalAlign: verticalAlign === "top" ? undefined : verticalAlign })}
+      />
     </div>
   );
 }

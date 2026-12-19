@@ -7,6 +7,8 @@ import { QuizButton } from "@/features/runtime/components/quiz-button";
 import { FONT_VARS } from "@/features/runtime/fonts";
 import { BlockView, isFixedBlock } from "@/features/steps/blocks/blocks-view";
 import { DRAG_MOVE, DRAG_NEW, insertBlock, moveBlockTo } from "@/features/steps/blocks/ops";
+import { hasRules } from "@/features/steps/blocks/rules";
+import type { BlockStyles } from "@/features/steps/blocks/style";
 import type { Block, BlocksStep, BlockType } from "@/features/steps/blocks/schema";
 import { newBlock } from "@/features/steps/blocks/templates";
 import type { Step } from "@/features/steps/schema";
@@ -21,12 +23,14 @@ type Props = {
   onChange: (step: BlocksStep) => void;
   // Cabeçalho igual ao do player (voltar, logo e progresso), só para mostrar: não navega.
   chrome?: { logo?: Theme["logo"]; showProgress: boolean; progress: number; canGoBack: boolean };
+  blockStyles?: BlockStyles;
+  locale?: string;
 };
 
 const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_NEW) || e.dataTransfer.types.includes(DRAG_MOVE);
 
 // Montagem da etapa de blocos direto na prévia: solta blocos da biblioteca nos vãos e arrasta para reordenar.
-export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome }: Props) {
+export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome, blockStyles, locale }: Props) {
   const [over, setOver] = useState<number | null>(null);
   const blocks = step.blocks;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -161,7 +165,12 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
               active ? "outline outline-[#2d5bff]" : "hover:outline hover:outline-[#2d5bff]/40"
             }`}
           >
-            <div className="pointer-events-none">
+            <div className="pointer-events-none relative">
+              {hasRules(block) && (
+                <span className="absolute -top-2 right-0 z-10 rounded-full bg-[#2d5bff] px-2 py-0.5 text-[10px] font-semibold text-white" title="Tem regra de exibição: use Testar como a pessoa">
+                  Regra
+                </span>
+              )}
               {block.type === "media" && !block.media ? (
                 <div className="flex h-32 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
                   Imagem: escolha no painel
@@ -175,7 +184,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
                   📌 Imagem fixa: arraste direto na tela
                 </div>
               ) : (
-                <BlockView block={block} ctx={ctx} cloudName={cloudName} />
+                <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} />
               )}
             </div>
           </div>,
@@ -197,7 +206,12 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
         ))}
       </div>
       </div>
-      <QuizButton tabIndex={-1} className="pointer-events-none mt-2">{step.ctaLabel}</QuizButton>
+      {/* Botão automático: some quando a etapa tem um bloco Botão que avança. */}
+      {!blocks.some((b) => b.type === "button" && b.action.type === "advance") && (
+        <QuizButton tabIndex={-1} className="pointer-events-none mt-2">
+          {step.ctaLabel ?? "Continuar"}
+        </QuizButton>
+      )}
     </div>
   );
 }

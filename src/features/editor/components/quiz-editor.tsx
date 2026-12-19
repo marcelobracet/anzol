@@ -14,6 +14,8 @@ import type { QuizDocument } from "@/features/quiz/document/schema";
 import type { Step } from "@/features/steps/schema";
 import {
   addStep,
+  applyStyleToAll,
+  countBlocks,
   duplicateStep,
   issuesByStep,
   moveStep,
@@ -277,6 +279,11 @@ export function QuizEditor({
               steps={doc.steps}
               activeBlockId={activeBlockId}
               onActiveBlock={setActiveBlockId}
+              onApplyStyleToAll={(type, style) => {
+                const count = countBlocks(doc, type);
+                if (count > 1 && !window.confirm(`Usar este estilo nos ${count} blocos deste tipo do quiz? Eles perdem o estilo próprio (a posição livre fica).`)) return;
+                update(applyStyleToAll(doc, type, style));
+              }}
               onChange={(step: Step) => update(replaceStep(doc, step))}
             />
           ) : (
