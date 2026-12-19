@@ -154,7 +154,7 @@ export const BlockTypeEnum = z.enum(BLOCK_TYPES as [BlockType, ...BlockType[]]);
 export const BlocksStep = StepBase.extend({
   type: z.literal("blocks"),
   blocks: z.array(Block).max(30),
-  verticalAlign: z.enum(["top", "center"]).optional(), // sem valor: topo, como hoje
+  verticalAlign: z.enum(["top", "center", "bottom"]).optional(), // sem valor: topo, como hoje
   gap: z.number().int().min(0).max(64).optional(), // espaço entre blocos, px; sem valor: 16, como hoje
   // Texto do botão automático. Sem ele e sem bloco Botão, o automático diz "Continuar".
   ctaLabel: Text.min(1).optional(),

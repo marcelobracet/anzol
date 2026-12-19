@@ -676,6 +676,29 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         </div>
       </details>
 
+      <div className="grid gap-2 rounded-lg border bg-background p-3">
+        <p className="text-sm font-semibold">Página da etapa</p>
+        <SegmentedField
+          label="Conteúdo na tela"
+          value={step.verticalAlign ?? "top"}
+          options={[
+            { value: "top", label: "Topo" },
+            { value: "center", label: "Centro" },
+            { value: "bottom", label: "Base" },
+          ]}
+          onChange={(verticalAlign) => onChange({ ...step, verticalAlign: verticalAlign === "top" ? undefined : verticalAlign })}
+        />
+        <NumberField
+          label="Espaço entre blocos (px)"
+          hint="Vazio: 16."
+          min={0}
+          max={64}
+          value={step.gap}
+          onChange={(gap) => onChange({ ...step, gap: gap === undefined ? undefined : Math.max(0, Math.min(64, Math.round(gap))) })}
+        />
+        <p className="text-xs text-muted-foreground">Vale no Montar e no Testar como a pessoa. Bloco com posição No fim ou Presa embaixo continua embaixo.</p>
+      </div>
+
       <div className="grid gap-2">
         <p className="text-sm font-medium">Blocos</p>
         <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -780,23 +803,6 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         value={step.ctaLabel}
         onChange={(ctaLabel) => onChange({ ...step, ctaLabel: ctaLabel || undefined })}
         error={errorAt(issues, "ctaLabel")}
-      />
-      <SegmentedField
-        label="Posição na tela"
-        value={step.verticalAlign ?? "top"}
-        options={[
-          { value: "top", label: "Topo" },
-          { value: "center", label: "Centro" },
-        ]}
-        onChange={(verticalAlign) => onChange({ ...step, verticalAlign: verticalAlign === "top" ? undefined : verticalAlign })}
-      />
-      <NumberField
-        label="Espaço entre blocos (px)"
-        hint="Vazio: 16."
-        min={0}
-        max={64}
-        value={step.gap}
-        onChange={(gap) => onChange({ ...step, gap: gap === undefined ? undefined : Math.max(0, Math.min(64, Math.round(gap))) })}
       />
     </div>
     </EditorContext.Provider>

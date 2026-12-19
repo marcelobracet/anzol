@@ -154,7 +154,7 @@ const ROTULOS: Record<string, string> = {
   section: "Seção",
   blocks: "Blocos",
   ctaLabel: "Texto do botão",
-  verticalAlign: "Posição na tela",
+  verticalAlign: "Conteúdo na tela",
   rules: "Regras de exibição",
   style: "Estilo",
 };
