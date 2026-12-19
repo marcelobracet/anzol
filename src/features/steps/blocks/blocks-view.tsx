@@ -41,7 +41,10 @@ import {
   imageBoxCss,
   marginCss,
   imageCropVars,
+  imageEffectsCss,
   imageFigureCss,
+  hasEffects,
+  type ImageEffects,
   isFixed,
   pickVariant,
   type FixedPosition,
@@ -114,7 +117,7 @@ export const pickMedia = (block: MediaBlock, ctx: InterpolationContext) => pickV
 
 function MediaBlockView({ block, ctx, cloudName, priority, fixed, look }: { block: MediaBlock; ctx: InterpolationContext; cloudName?: string; priority?: boolean; fixed: boolean; look?: BlockStyle }) {
   const media = pickMedia(block, ctx);
-  if (!media && block.externalImage) return <ExternalImage image={block.externalImage} caption={block.caption} ctx={ctx} look={look} />;
+  if (!media && block.externalImage) return <ExternalImage image={block.externalImage} caption={block.caption} ctx={ctx} look={look} effects={block.effects} />;
   if (!media) return null;
   // Na mídia, o texto do estilo vale para a legenda; a caixa (fundo, espaço, sombra) para o bloco.
   const caption = block.caption && (
@@ -136,17 +139,19 @@ function MediaBlockView({ block, ctx, cloudName, priority, fixed, look }: { bloc
   const widthPct = mediaWidth(media) ?? 100;
   const boxedImage = block.aspect && block.aspect !== "original";
   const zoomed = (block.crop?.zoom ?? 1) !== 1;
+  const fx = imageEffectsCss(block.effects);
   return (
     <figure className={anim || undefined} style={{ ...imageFigureCss(block, widthPct, fixed), ...box }}>
-      <div className="overflow-hidden" style={imageBoxCss(block)}>
+      <div className={block.effects?.tint ? "relative overflow-hidden" : "overflow-hidden"} style={{ ...imageBoxCss(block), ...fx.box }}>
         <div
-          style={imageCropVars(block.crop)}
+          style={{ ...imageCropVars(block.crop), ...fx.media }}
           className={`[&_img]:rounded-[inherit] [&_video]:rounded-[inherit] ${
             boxedImage || block.crop ? "[&_img]:h-full [&_img]:object-cover [&_img]:[object-position:var(--op)] [&_video]:h-full [&_video]:object-cover [&_video]:[object-position:var(--op)]" : ""
           } ${boxedImage ? "h-full" : ""} ${zoomed ? "[&_img]:origin-[var(--op)] [&_img]:scale-[var(--zoom)] [&_video]:origin-[var(--op)] [&_video]:scale-[var(--zoom)]" : ""}`}
         >
           <MediaView media={"displayWidth" in media ? { ...media, displayWidth: undefined } : media} cloudName={cloudName} priority={priority} />
         </div>
+        <Tint tint={block.effects?.tint} />
       </div>
       {caption}
     </figure>
@@ -154,12 +159,27 @@ function MediaBlockView({ block, ctx, cloudName, priority, fixed, look }: { bloc
 }
 
 // Imagem só com URL (R2), como a de baixo do áudio na etapa Informação. Sem otimizador do Cloudinary.
-function ExternalImage({ image, caption, ctx, look }: { image: NonNullable<MediaBlock["externalImage"]>; caption?: string; ctx: InterpolationContext; look?: BlockStyle }) {
+// Cor por cima da imagem (escurecer para texto, puxar para a cor da marca).
+function Tint({ tint }: { tint?: ImageEffects["tint"] }) {
+  if (!tint) return null;
+  return <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: tint.color, opacity: tint.opacity / 100 }} />;
+}
+
+function ExternalImage({ image, caption, ctx, look, effects }: { image: NonNullable<MediaBlock["externalImage"]>; caption?: string; ctx: InterpolationContext; look?: BlockStyle; effects?: ImageEffects }) {
   const box = look ? blockBoxCss({ background: look.background, padding: look.padding, shadow: look.shadow }) : undefined;
+  const fx = imageEffectsCss(effects);
+  // eslint-disable-next-line @next/next/no-img-element -- imagem do R2 (sem otimizador do Cloudinary)
+  const img = <img src={image.url} alt={image.alt ?? ""} loading="lazy" className="w-full rounded-[var(--q-radius)] object-cover" style={fx.media} />;
   return (
     <figure className={animationClass(look) || undefined} style={box}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- imagem do R2 (sem otimizador do Cloudinary) */}
-      <img src={image.url} alt={image.alt ?? ""} loading="lazy" className="w-full rounded-[var(--q-radius)] object-cover" />
+      {hasEffects(effects) ? (
+        <div className="relative overflow-hidden rounded-[var(--q-radius)]" style={fx.box}>
+          {img}
+          <Tint tint={effects?.tint} />
+        </div>
+      ) : (
+        img
+      )}
       {caption && <figcaption className="mt-2 text-sm opacity-70">{interpolate(caption, ctx)}</figcaption>}
     </figure>
   );
