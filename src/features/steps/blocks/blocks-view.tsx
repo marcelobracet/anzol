@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Clock, Droplet, Heart, Leaf, Shield, Smile, Sparkles, Star, Sun, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { goToCheckout } from "@/features/checkout/go-to-checkout";
 import { MediaView } from "@/features/media/components/media-view";
 import { VoiceNoteView } from "@/features/media/voice-note/voice-note-view";
@@ -13,6 +13,7 @@ import { t } from "@/features/runtime/i18n";
 import { interpolate, type InterpolationContext } from "@/features/runtime/interpolate";
 import { optionsOf, titleOf } from "../interactive";
 import { OptionsBlockView } from "./options-block-view";
+import { PercentagesView, reducedMotionNow } from "./percentages-view";
 import type { StepViewProps } from "../step-view-props";
 import { pickCard } from "./pick-card";
 import { isVisible, matchesAnswer, maxDelay, showsAutoButton } from "./rules";
@@ -182,6 +183,7 @@ type BlockViewProps = {
   stepId?: string; // etapa dona do bloco: a resposta das opções é dela
   dispatch?: StepViewProps["dispatch"];
   groupLabel?: string;
+  loopPreview?: boolean; // prévia do Studio: animações repetem
   ctx: InterpolationContext;
   cloudName?: string;
   priority?: boolean;
@@ -190,7 +192,7 @@ type BlockViewProps = {
   buttons?: ButtonHandlers;
 };
 
-export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel }: BlockViewProps) {
+export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview }: BlockViewProps) {
   const look = resolveStyle(blockStyles, block);
   switch (block.type) {
     case "title": {
@@ -251,6 +253,8 @@ export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale
       return <BadgeView block={block} ctx={ctx} cloudName={cloudName} look={look} />;
     case "button":
       return <ButtonView block={block} ctx={ctx} look={look} locale={locale} handlers={buttons} />;
+    case "percentages":
+      return <PercentagesView block={block} ctx={ctx} look={look} loop={loopPreview} />;
     case "options":
       return <OptionsBlockView block={block} stepId={stepId ?? ""} ctx={ctx} dispatch={dispatch} cloudName={cloudName} look={look} label={groupLabel} />;
   }
@@ -298,7 +302,17 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   }, [runtime.seenSteps, step.id]);
   const elapsed = useElapsed(maxDelay(step.blocks), revisit);
   const [flow, register] = useState<StepFlow | null>(null);
-  const flowApi = useMemo(() => ({ flow: flow ?? IDLE_FLOW, register }), [flow]);
+  const [locks, setLocks] = useState<ReadonlySet<string>>(() => new Set(step.blocks.filter((b) => b.type === "percentages" && b.lockButton && !reducedMotionNow() && isVisible(b, ctx.answers, revisit ? Infinity : 0)).map((b) => b.id)));
+  const lock = useCallback((id: string, on: boolean) => {
+    setLocks((current) => {
+      if (current.has(id) === on) return current;
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const flowApi = useMemo(() => ({ flow: flow ?? IDLE_FLOW, register, lock }), [flow, lock]);
 
   const visible = step.blocks.filter((b) => isVisible(b, ctx.answers, elapsed));
   const footer = visible.filter((b) => isFooterBlock(b, blockStyles));
@@ -309,7 +323,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   const waiting = interactive !== undefined && !visible.includes(interactive);
   const registered = flow ?? IDLE_FLOW;
   // A regra de avanço da engine vale já no HTML do servidor; o interativo acrescenta o que só ele sabe (ex.: data).
-  const current = waiting ? { ready: false, busy: false } : { ...registered, ready: registered.ready && canAdvance(step, ctx.answers) };
+  const current = waiting ? { ready: false, busy: false } : { ...registered, ready: registered.ready && canAdvance(step, ctx.answers) && locks.size === 0 };
 
   const advance = () => {
     if (current.busy || !current.ready) return;

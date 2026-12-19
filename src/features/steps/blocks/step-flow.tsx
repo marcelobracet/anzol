@@ -11,9 +11,10 @@ export type StepFlow = {
   submit?: () => void;
 };
 
-export type StepFlowApi = { flow: StepFlow; register: (flow: StepFlow | null) => void };
+// `lock`: um bloco que não é interativo pode segurar os botões (ex.: porcentagens até o fim da animação).
+export type StepFlowApi = { flow: StepFlow; register: (flow: StepFlow | null) => void; lock: (id: string, on: boolean) => void };
 
 const IDLE: StepFlow = { ready: true, busy: false };
-export const StepFlowContext = createContext<StepFlowApi>({ flow: IDLE, register: () => {} });
+export const StepFlowContext = createContext<StepFlowApi>({ flow: IDLE, register: () => {}, lock: () => {} });
 export const useStepFlow = () => useContext(StepFlowContext);
 export const IDLE_FLOW = IDLE;

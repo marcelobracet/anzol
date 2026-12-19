@@ -25,6 +25,21 @@ export function newBlock(type: BlockType): Block {
       return { id, type, action: { type: "advance" } };
     case "badge":
       return { id, type, text: "Teste gratuito", placement: "flow" };
+    case "percentages":
+      return {
+        id,
+        type,
+        format: "cards",
+        items: [
+          { id: newId(), label: "Compatibilidade", value: 84 },
+          { id: newId(), label: "Resultado esperado", value: 92 },
+        ],
+        durationMs: 3000,
+        start: "stagger",
+        showCheck: true,
+        lockButton: false,
+        colors: { low: "#E5484D", mid: "#F2B705", high: "#2F9E5B" },
+      };
     case "options":
       return {
         id,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, ImageMedia, Media, RichText, StepBase, Text, VoiceNote } from "../shared/primitives";
+import { Hex, Id, ImageMedia, Media, RichText, StepBase, Text, VoiceNote } from "../shared/primitives";
 import { dateLayoutRule, questionCoreShape } from "../question/schema";
 import { CommonFields, CommonInteractiveFields, MediaFields, StyleFields } from "./style";
 
@@ -51,6 +51,20 @@ export const Block = z.discriminatedUnion("type", [
   }),
   // Interativo: as opções da Pergunta. A resposta é da etapa (stepId), como hoje.
   z.object({ id: Id, type: z.literal("options"), ...optionsBlockShape, ...CommonInteractiveFields }),
+  // Porcentagens animadas: o número sobe junto com o desenho, do vermelho ao amarelo e ao verde.
+  z.object({
+    id: Id,
+    type: z.literal("percentages"),
+    format: z.enum(["cards", "bars", "ring"]),
+    items: z.array(z.object({ id: Id, label: Text.min(1), value: z.number().int().min(0).max(100) })).min(1).max(6),
+    caption: Text.optional(), // embaixo do número, ex.: "compatível"
+    durationMs: z.number().int().min(500).max(8000).default(3000),
+    start: z.enum(["stagger", "together"]).default("stagger"),
+    showCheck: z.boolean().default(true),
+    lockButton: z.boolean().default(false),
+    colors: z.object({ low: Hex, mid: Hex, high: Hex }).default({ low: "#E5484D", mid: "#F2B705", high: "#2F9E5B" }),
+    ...CommonFields,
+  }),
   // Selo: a pílula acima do título que a Pergunta já tem. Sem texto e sem imagem, não aparece.
   z.object({
     id: Id,

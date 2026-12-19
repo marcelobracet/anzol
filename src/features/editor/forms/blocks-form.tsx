@@ -12,7 +12,7 @@ import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
 import type { BlockStyle } from "@/features/steps/blocks/style";
 import { BoxStyleFields, RulesFields } from "../components/block-common-fields";
-import { SegmentedField, SelectField, SortableItem, TextField } from "../components/fields";
+import { CheckboxField, ItemList, NumberField, SegmentedField, SelectField, SortableItem, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { VoiceNoteField } from "../components/voice-note-field";
 import { ImageStyleFields, MediaVariantsFields, TextStyleFields, TextVariantsFields } from "../components/block-style-fields";
@@ -37,6 +37,7 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   button: "Botão",
   badge: "Selo",
   options: "Opções",
+  percentages: "Porcentagens",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
 const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
@@ -67,6 +68,8 @@ function summary(block: Block): string {
       return block.text ?? (block.image ? "Imagem" : "Vazio");
     case "options":
       return block.options.map((o) => o.label).join(" · ");
+    case "percentages":
+      return block.items.map((i) => `${i.label} ${i.value}%`).join(" · ");
   }
 }
 
@@ -221,6 +224,8 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
           {block.action.type === "advance" && <p className="text-xs text-muted-foreground">Na última etapa, o botão que avança não aparece.</p>}
         </>
       );
+    case "percentages":
+      return <PercentagesFields block={block} update={update} />;
     case "options":
       return (
         <>
@@ -247,6 +252,71 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
         </>
       );
   }
+}
+
+type PercentagesBlock = Extract<Block, { type: "percentages" }>;
+
+function PercentagesFields({ block, update }: { block: PercentagesBlock; update: (b: Block) => void }) {
+  const set = (patch: Partial<PercentagesBlock>) => update({ ...block, ...patch });
+  return (
+    <>
+      <SegmentedField
+        label="Formato"
+        value={block.format}
+        options={[
+          { value: "cards", label: "Cards com círculo" },
+          { value: "bars", label: "Barras" },
+          { value: "ring", label: "Círculo único" },
+        ]}
+        onChange={(format) => set({ format })}
+      />
+      {block.format === "ring" && block.items.length > 1 && <p className="text-xs text-muted-foreground">O círculo único mostra só o primeiro item; os outros ficam guardados.</p>}
+      <ItemList<PercentagesBlock["items"][number]>
+        compact
+        items={block.items}
+        onChange={(items) => set({ items })}
+        min={1}
+        max={6}
+        addLabel="Item"
+        create={() => ({ id: newId(), label: "Novo item", value: 75 })}
+        render={(item, change) => (
+          <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5">
+            <TextField label="Texto" value={item.label} onChange={(label) => change({ ...item, label })} />
+            <NumberField label="%" min={0} max={100} value={item.value} onChange={(v) => change({ ...item, value: Math.max(0, Math.min(100, Math.round(v ?? 0))) })} />
+          </div>
+        )}
+      />
+      <TextField label="Embaixo do número (opcional)" placeholder="compatível" value={block.caption} onChange={(caption) => set({ caption: caption || undefined })} />
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField label="Duração de cada (s)" min={0.5} max={8} step={0.5} value={block.durationMs / 1000} onChange={(v) => set({ durationMs: Math.max(500, Math.min(8000, Math.round((v ?? 3) * 1000))) })} />
+        <SegmentedField
+          label="Começam"
+          value={block.start}
+          options={[
+            { value: "stagger", label: "Um após o outro" },
+            { value: "together", label: "Juntos" },
+          ]}
+          onChange={(start) => set({ start })}
+        />
+      </div>
+      <CheckboxField label="Mostrar ✓ no fim" checked={block.showCheck} onChange={(showCheck) => set({ showCheck })} />
+      <CheckboxField label="Segurar o botão até a animação terminar" checked={block.lockButton} onChange={(lockButton) => set({ lockButton })} />
+      <div className="grid grid-cols-3 gap-2">
+        {(["low", "mid", "high"] as const).map((key) => (
+          <label key={key} className="grid gap-1 text-sm">
+            <span className="font-medium">{key === "low" ? "Até 33" : key === "mid" ? "Até 66" : "Acima"}</span>
+            <input
+              type="color"
+              aria-label={`Cor ${key}`}
+              value={block.colors[key]}
+              onChange={(e) => set({ colors: { ...block.colors, [key]: e.target.value.toUpperCase() } })}
+              className="h-8 w-full rounded border"
+            />
+          </label>
+        ))}
+      </div>
+    </>
+  );
 }
 
 const isInteractive = (b: Block) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type);
