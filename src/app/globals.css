@@ -282,3 +282,10 @@
 }
 .q-preload { animation: q-preload-out 150ms ease-out 1050ms forwards; }
 .q-preload[data-ready="1"] { animation: q-preload-out 150ms ease-out forwards; }
+
+/* Painel de edição do Studio: nada passa da largura do painel. Item de grid e campo de formulário
+   têm largura mínima "auto" e empurravam a coluna (rolagem para o lado com texto longo ou campo ao lado). */
+#editor-edit-panel .grid > *,
+#editor-edit-panel :is(input, select, textarea) { min-width: 0; }
+#editor-edit-panel :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { max-width: 100%; }
+#editor-edit-panel :is(p, span, label, legend) { overflow-wrap: anywhere; }

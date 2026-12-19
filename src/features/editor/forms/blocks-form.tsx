@@ -285,7 +285,7 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
             addLabel="Mensagem"
             create={() => ({ text: "Nova mensagem", durationMs: 1500 })}
             render={(message, change) => (
-              <div className="grid grid-cols-[1fr_6rem] gap-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
                 <TextField label="Texto" value={message.text} onChange={(text) => change({ ...message, text })} />
                 <NumberField label="Duração (ms)" min={300} max={10000} step={100} value={message.durationMs} onChange={(durationMs) => change({ ...message, durationMs: Math.max(300, Math.min(10000, durationMs ?? 300)) })} />
               </div>
