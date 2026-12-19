@@ -18,6 +18,7 @@ import { VoiceNoteField } from "../components/voice-note-field";
 import { ImageStyleFields, MediaVariantsFields, TextStyleFields, TextVariantsFields } from "../components/block-style-fields";
 import { RichTextEditor } from "../components/rich-text-editor";
 import { AnswersSection } from "./question-form";
+import { LeadFieldsEditor } from "./lead-form-form";
 import { optionsOf } from "@/features/steps/interactive";
 import { INTERACTIVE_BLOCK_TYPES } from "@/features/steps/blocks/schema";
 import type { RuleQuestion } from "../components/block-common-fields";
@@ -38,6 +39,9 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   badge: "Selo",
   options: "Opções",
   percentages: "Porcentagens",
+  leadForm: "Formulário",
+  loading: "Carregamento",
+  timer: "Contador",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
 const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
@@ -70,6 +74,12 @@ function summary(block: Block): string {
       return block.options.map((o) => o.label).join(" · ");
     case "percentages":
       return block.items.map((i) => `${i.label} ${i.value}%`).join(" · ");
+    case "leadForm":
+      return (["name", "email", "phone"] as const).filter((k) => block.fields[k].enabled).map((k) => block.fields[k].label).join(" · ");
+    case "loading":
+      return block.messages.map((m) => m.text).join(" · ");
+    case "timer":
+      return block.title ?? block.expiredText;
   }
 }
 
@@ -226,6 +236,48 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
       );
     case "percentages":
       return <PercentagesFields block={block} update={update} />;
+    case "leadForm":
+      return (
+        <>
+          <LeadFieldsEditor value={block} set={(patch) => update({ ...block, ...patch })} />
+          <p className="text-xs text-muted-foreground">O botão da etapa envia o formulário. O texto dele fica no bloco Botão.</p>
+        </>
+      );
+    case "loading":
+      return (
+        <>
+          <ItemList<Extract<Block, { type: "loading" }>["messages"][number]>
+            items={block.messages}
+            onChange={(messages) => update({ ...block, messages })}
+            min={1}
+            max={10}
+            addLabel="Mensagem"
+            create={() => ({ text: "Nova mensagem", durationMs: 1500 })}
+            render={(message, change) => (
+              <div className="grid grid-cols-[1fr_6rem] gap-2">
+                <TextField label="Texto" value={message.text} onChange={(text) => change({ ...message, text })} />
+                <NumberField label="Duração (ms)" min={300} max={10000} step={100} value={message.durationMs} onChange={(durationMs) => change({ ...message, durationMs: Math.max(300, Math.min(10000, durationMs ?? 300)) })} />
+              </div>
+            )}
+          />
+          <p className="text-xs text-muted-foreground">A etapa avança sozinha no fim, sem botão.</p>
+        </>
+      );
+    case "timer":
+      return (
+        <>
+          <SelectField
+            label="Oferta"
+            value={block.offerId}
+            options={offers.map((o, i) => ({ value: o.id, label: `Oferta ${i + 1} · ${o.provider}` }))}
+            onChange={(offerId) => update({ ...block, offerId })}
+          />
+          {!offers.find((o) => o.id === block.offerId)?.promo && <p className="text-xs text-warning">A contagem usa o prazo real da promoção. Ative o preço promocional na oferta.</p>}
+          <TextField label="Título (some quando o prazo acaba)" value={block.title} onChange={(title) => update({ ...block, title: title || undefined })} />
+          <TextField label="Texto quando expirar" value={block.expiredText} onChange={(expiredText) => update({ ...block, expiredText })} />
+          <p className="text-xs text-muted-foreground">Na última etapa, o botão leva ao checkout desta oferta.</p>
+        </>
+      );
     case "options":
       return (
         <>
@@ -394,7 +446,8 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
   const setBlocks = (next: Block[]) => onChange({ ...step, blocks: next });
 
   const add = (type: BlockType) => {
-    const block = newBlock(type);
+    const created = newBlock(type);
+    const block = created.type === "timer" && offers[0] ? { ...created, offerId: offers[0].id } : created;
     const at = open ? blocks.findIndex((b) => b.id === open) + 1 : blocks.length;
     setBlocks([...blocks.slice(0, at), block, ...blocks.slice(at)]);
     setOpen(block.id);
@@ -498,7 +551,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
           <p className="text-xs text-muted-foreground">Clique para adicionar {open ? "abaixo do bloco aberto" : "no fim"}, ou arraste para a prévia</p>
           <div className="flex flex-wrap gap-1.5">
             {BLOCK_TYPES.map((type) => {
-              const locked = hasInteractive && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type);
+              const locked = (hasInteractive && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type)) || (type === "timer" && offers.length === 0);
               return (
               <button
                 key={type}

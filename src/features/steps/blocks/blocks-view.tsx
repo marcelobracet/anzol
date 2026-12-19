@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Clock, Droplet, Heart, Leaf, Shield, Smile, Sparkles, Star, Sun, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { goToCheckout } from "@/features/checkout/go-to-checkout";
 import { MediaView } from "@/features/media/components/media-view";
 import { VoiceNoteView } from "@/features/media/voice-note/voice-note-view";
@@ -11,9 +11,15 @@ import { FONT_VARS } from "@/features/runtime/fonts";
 import { canAdvance } from "@/features/runtime/engine";
 import { t } from "@/features/runtime/i18n";
 import { interpolate, type InterpolationContext } from "@/features/runtime/interpolate";
-import { optionsOf, titleOf } from "../interactive";
+import { interactiveOf, optionsOf, timerOf, titleOf } from "../interactive";
 import { OptionsBlockView } from "./options-block-view";
 import { PercentagesView, reducedMotionNow } from "./percentages-view";
+import { LoadingBlockView } from "./loading-block-view";
+import { TimerBlockView } from "./timer-block-view";
+import type { RuntimeContext } from "../step-view-props";
+
+// Formulário em arquivo separado, como a etapa de hoje: a validação de telefone pesa e só ele usa.
+const LeadFormBlockView = lazy(() => import("./lead-form-block-view"));
 import type { StepViewProps } from "../step-view-props";
 import { pickCard } from "./pick-card";
 import { isVisible, matchesAnswer, maxDelay, showsAutoButton } from "./rules";
@@ -156,7 +162,8 @@ function BadgeView({ block, ctx, cloudName, look }: { block: Extract<Block, { ty
 export type ButtonHandlers = { onPress?: (block: ButtonBlock) => void; disabled?: (block: ButtonBlock) => boolean; busy?: boolean };
 
 function ButtonView({ block, ctx, look, locale, handlers }: { block: ButtonBlock; ctx: InterpolationContext; look?: BlockStyle; locale?: string; handlers?: ButtonHandlers }) {
-  const label = block.label ? interpolate(block.label, ctx) : t(locale ?? "pt", "continue");
+  const sending = handlers?.busy && block.action.type === "advance";
+  const label = sending ? t(locale ?? "pt", "sending") : block.label ? interpolate(block.label, ctx) : t(locale ?? "pt", "continue");
   const vars: Record<string, string> = {};
   const color = (c: string | undefined) => (c && c !== "tema" ? c : undefined);
   if (color(look?.background)) vars["--q-btn-bg"] = look!.background!;
@@ -184,6 +191,8 @@ type BlockViewProps = {
   dispatch?: StepViewProps["dispatch"];
   groupLabel?: string;
   loopPreview?: boolean; // prévia do Studio: animações repetem
+  runtime?: RuntimeContext;
+  isLast?: boolean;
   ctx: InterpolationContext;
   cloudName?: string;
   priority?: boolean;
@@ -192,7 +201,7 @@ type BlockViewProps = {
   buttons?: ButtonHandlers;
 };
 
-export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview }: BlockViewProps) {
+export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview, runtime, isLast }: BlockViewProps) {
   const look = resolveStyle(blockStyles, block);
   switch (block.type) {
     case "title": {
@@ -253,6 +262,16 @@ export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale
       return <BadgeView block={block} ctx={ctx} cloudName={cloudName} look={look} />;
     case "button":
       return <ButtonView block={block} ctx={ctx} look={look} locale={locale} handlers={buttons} />;
+    case "leadForm":
+      return (
+        <Suspense fallback={<div className="min-h-48" aria-busy />}>
+          <LeadFormBlockView block={block} stepId={stepId ?? ""} ctx={ctx} dispatch={dispatch} runtime={runtime} isLast={isLast} look={look} />
+        </Suspense>
+      );
+    case "loading":
+      return <LoadingBlockView block={block} ctx={ctx} dispatch={dispatch} embedded={runtime?.embedded ?? true} isLast={isLast} look={look} />;
+    case "timer":
+      return <TimerBlockView block={block} ctx={ctx} offers={runtime?.offers} locale={locale} look={look} />;
     case "percentages":
       return <PercentagesView block={block} ctx={ctx} look={look} loop={loopPreview} />;
     case "options":
@@ -317,7 +336,11 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   const visible = step.blocks.filter((b) => isVisible(b, ctx.answers, elapsed));
   const footer = visible.filter((b) => isFooterBlock(b, blockStyles));
   const inline = visible.filter((b) => !isFixedBlock(b) && !isFooterBlock(b, blockStyles));
-  const autoButton = !isLast && showsAutoButton(step.blocks, ctx.answers);
+  // O contador, na última etapa, leva ao checkout da oferta dele; o formulário envia mesmo no fim.
+  const kind = interactiveOf(step)?.kind;
+  const timerOffer = kind === "timer" ? runtime.offers.find((o) => o.id === timerOf(step)?.offerId) : undefined;
+  const lastButton = (kind === "timer" && Boolean(timerOffer)) || kind === "leadForm";
+  const autoButton = (!isLast || lastButton) && showsAutoButton(step.blocks, ctx.answers);
   // Interativo ainda escondido pelo tempo não libera o avanço.
   const interactive = step.blocks.find((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type));
   const waiting = interactive !== undefined && !visible.includes(interactive);
@@ -327,6 +350,10 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
 
   const advance = () => {
     if (current.busy || !current.ready) return;
+    if (isLast && timerOffer) {
+      void runtime.track("checkout_click", step.id);
+      return goToCheckout(timerOffer, runtime.embedded);
+    }
     if (current.submit) current.submit();
     else dispatch({ type: "next" });
   };
@@ -342,14 +369,15 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
       goToCheckout(offer, runtime.embedded);
     },
   };
-  const autoLabel = step.ctaLabel ? interpolate(step.ctaLabel, ctx) : t(locale, "continue");
+  const autoLabel = current.busy && kind === "leadForm" ? t(locale, "sending") : step.ctaLabel ? interpolate(step.ctaLabel, ctx) : t(locale, "continue");
   const autoCta = (
     <QuizButton disabled={!current.ready || current.busy} aria-busy={current.busy || undefined} onClick={advance}>
       {autoLabel}
     </QuizButton>
   );
   // Na última etapa, o botão que avança não aparece (como o de hoje); o de checkout aparece.
-  const shown = (b: Block) => !(isLast && b.type === "button" && b.action.type === "advance");
+  // Com Carregamento, o botão que avança não aparece: a etapa segue sozinha.
+  const shown = (b: Block) => !(b.type === "button" && b.action.type === "advance" && ((isLast && !lastButton) || kind === "loading"));
 
   return (
     <StepFlowContext.Provider value={flowApi}>
@@ -367,6 +395,8 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
             stepId={step.id}
             dispatch={dispatch}
             groupLabel={titleOf(step) ?? step.name}
+            runtime={runtime}
+            isLast={isLast}
           />
         ))}
         <FixedLayer blocks={visible.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
