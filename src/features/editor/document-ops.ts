@@ -130,9 +130,17 @@ export function addStep(doc: QuizDocument, type: AddableStepType, afterId?: stri
   return { doc: insertAt(doc, index, step), id: step.id };
 }
 
+// Escopo do topo (avisos, voltar, progresso): troca a lista de etapas de cada elemento.
+function mapTopScopes(doc: QuizDocument, change: (ids: string[]) => string[]): QuizDocument {
+  const top = doc.settings.top;
+  if (!top) return doc;
+  const next = top.map((t) => (t.scope && t.scope.mode !== "all" ? { ...t, scope: { ...t.scope, stepIds: change(t.scope.stepIds) } } : t));
+  return { ...doc, settings: { ...doc.settings, top: next } };
+}
+
 export function removeStep(doc: QuizDocument, id: string): QuizDocument {
   if (doc.steps.length <= 1) return doc;
-  return { ...doc, steps: doc.steps.filter((s) => s.id !== id) };
+  return mapTopScopes({ ...doc, steps: doc.steps.filter((s) => s.id !== id) }, (ids) => ids.filter((x) => x !== id));
 }
 
 // Ids internos (opções, variantes, itens) precisam ser novos para o documento seguir íntegro.
@@ -159,7 +167,9 @@ export function duplicateStep(doc: QuizDocument, id: string) {
   const index = indexOf(doc, id);
   if (index === -1) return { doc, id };
   const copy = withFreshIds(doc.steps[index]);
-  return { doc: insertAt(doc, index + 1, copy), id: copy.id };
+  // A cópia entra nas mesmas listas do topo que a original.
+  const withTop = mapTopScopes(insertAt(doc, index + 1, copy), (ids) => (ids.includes(id) ? [...ids, copy.id].slice(0, 60) : ids));
+  return { doc: withTop, id: copy.id };
 }
 
 export function moveStep(doc: QuizDocument, fromId: string, toId: string): QuizDocument {

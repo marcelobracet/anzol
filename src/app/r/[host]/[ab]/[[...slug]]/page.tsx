@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { QuizPlayer } from "@/features/runtime/components/quiz-player";
 import { playableSteps } from "@/features/runtime/engine";
+import { interactiveOf, titleOf } from "@/features/steps/interactive";
 import { mediaEnv } from "@/lib/env";
 import { quizFromParams } from "./load";
 
 export async function generateMetadata({ params }: PageProps<"/r/[host]/[ab]/[[...slug]]">): Promise<Metadata> {
   const quiz = await quizFromParams(params);
   const first = playableSteps(quiz.document)[0];
-  const title = first && "title" in first ? first.title : quiz.slug;
+  // Blocos antigos mostram o slug, como antes; com interativo ou Botão, o título do bloco.
+  const newBlocks = first?.type === "blocks" && (interactiveOf(first) || first.blocks.some((b) => b.type === "button"));
+  const title = first && "title" in first ? first.title : newBlocks ? (titleOf(first) ?? quiz.slug) : quiz.slug;
   // Página de anúncio: fora dos buscadores.
   return { title, robots: { index: false, follow: false } };
 }
