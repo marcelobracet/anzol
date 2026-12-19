@@ -182,8 +182,8 @@ export default async function FunnelPage({ params, searchParams }: PageProps<"/s
         </p>
       </Panel>
 
-      {retentions.map(({ step, retention }) => (
-        <RetentionCard key={step.id} title={step.name} retention={retention} ctaAt={step.cta.showAt} />
+      {retentions.map(({ step, ctaAt, retention }) => (
+        <RetentionCard key={step.id} title={step.name} retention={retention} ctaAt={ctaAt} />
       ))}
 
       <p className="text-xs text-muted-foreground">

@@ -12,7 +12,7 @@ const LAYOUTS = [
   { value: "stack", label: "Lista" },
 ] as const;
 
-export function SocialProofForm({ step, onChange, issues, cloudName }: StepFormProps<SocialProofStep>) {
+export function SocialProofForm({ step, onChange, issues, cloudName, inBlock }: StepFormProps<SocialProofStep>) {
   const set = (patch: Partial<SocialProofStep>) => onChange({ ...step, ...patch });
   const items = step.items;
   const updateItem = (index: number, patch: Partial<SocialProofStep["items"][number]>) =>
@@ -20,7 +20,7 @@ export function SocialProofForm({ step, onChange, issues, cloudName }: StepFormP
 
   return (
     <div className="grid gap-4">
-      <TextField label="Título" value={step.title} onChange={(v) => set({ title: v || undefined })} />
+      {!inBlock && <TextField label="Título" value={step.title} onChange={(v) => set({ title: v || undefined })} />}
       <SelectField label="Layout" value={step.layout} options={LAYOUTS} onChange={(layout) => set({ layout })} />
       <h3 className="text-sm font-semibold">Depoimentos</h3>
       {errorAt(issues, "items") && <p className="text-xs text-destructive">Adicione ao menos um depoimento.</p>}
@@ -55,7 +55,7 @@ export function SocialProofForm({ step, onChange, issues, cloudName }: StepFormP
         />
       )}
       <p className="text-xs text-muted-foreground">Só publica com a autorização marcada em todos os depoimentos.</p>
-      <TextField label="Texto do botão" value={step.ctaLabel} onChange={(ctaLabel) => set({ ctaLabel })} error={errorAt(issues, "ctaLabel")} />
+      {!inBlock && <TextField label="Texto do botão" value={step.ctaLabel} onChange={(ctaLabel) => set({ ctaLabel })} error={errorAt(issues, "ctaLabel")} />}
     </div>
   );
 }

@@ -17,4 +17,6 @@ export type StepFormProps<S extends Step = Step> = {
   onActiveBlock?: (id: string | null) => void;
   // "Usar em todos": grava o estilo no tema para o tipo e tira o estilo próprio de cada bloco dele.
   onApplyStyleToAll?: (type: BlockType, style: BlockStyle) => void;
+  // Formulário usado dentro de um bloco: esconde o que lá vira outro bloco (título, texto do botão).
+  inBlock?: boolean;
 };

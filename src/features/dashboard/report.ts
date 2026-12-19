@@ -5,6 +5,7 @@ import type { QuizVersion } from "@/features/quiz/repository";
 import { quizService } from "@/features/quiz/server";
 import type { QuizRecord } from "@/features/quiz/types";
 import { playableSteps } from "@/features/runtime/engine";
+import { videoOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import { buildBreakdown, type BreakdownRow, type Cut } from "./breakdown";
 import { buildEngagement, type Engagement } from "./engagement";
@@ -30,7 +31,7 @@ export type FunnelReport = {
   funnel: Funnel;
   /** null sem a migração 0006. */
   engagement: Engagement | null;
-  retentions: { step: Extract<Step, { type: "vsl" }>; retention: Retention }[];
+  retentions: { step: Step; ctaAt: number; retention: Retention }[];
   experiments: Experiment[];
   experiment: Experiment | null;
   expDays: number;
@@ -63,11 +64,11 @@ export async function loadFunnelReport(quiz: QuizRecord, query: FunnelQuery, opt
   ]);
   const funnel = buildFunnel(steps, stats.counts, stats.purchases);
   const vslViews = (stepId: string) => stats.counts.filter((c) => c.type === "vsl_view" && c.stepId === stepId).reduce((sum, c) => sum + c.sessions, 0);
-  const retentions = steps.flatMap((s) =>
-    s.type === "vsl"
-      ? [{ step: s, retention: buildRetention(retentionStats[s.id] ?? [], { views: vslViews(s.id), ctaAt: s.cta.showAt }) }]
-      : [],
-  );
+  // Etapa VSL ou etapa de blocos com vídeo: a retenção é por stepId nos dois casos.
+  const retentions = steps.flatMap((s) => {
+    const video = videoOf(s);
+    return video ? [{ step: s, ctaAt: video.cta.showAt, retention: buildRetention(retentionStats[s.id] ?? [], { views: vslViews(s.id), ctaAt: video.cta.showAt }) }] : [];
+  });
   // Teste A/B: o escolhido, senão o que está rodando. "none" mostra só o fluxo do período.
   const experiments: Experiment[] = await experimentService().list(quiz.id).catch(() => []);
   const experiment = opts.exp === "none" ? null : (experiments.find((e) => e.id === opts.exp) ?? experiments.find((e) => e.status === "running") ?? null);

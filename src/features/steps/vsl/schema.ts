@@ -75,7 +75,7 @@ export const vslCoreShape = {
   liveViewers: LiveViewers.default({ enabled: false, base: 120, spread: 15 }), // "N assistindo agora"
 };
 
-const toastRule = {
+export const toastRule = {
   check: (s: { toast: { enabled: boolean; leadSeconds: number }; cta: { showAt: number } }) =>
     !s.toast.enabled || s.toast.leadSeconds <= s.cta.showAt,
   params: { message: "toast.leadSeconds não pode ser maior que cta.showAt", path: ["toast", "leadSeconds"] },

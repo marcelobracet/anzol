@@ -1,6 +1,17 @@
 import { newId } from "../shared/primitives";
 import type { Block, BlockType } from "./schema";
 
+const NO_OFFER = "sem_oferta";
+
+// Blocos que precisam de uma oferta cadastrada: o editor só oferece com oferta, e troca o id com `withOffer`.
+export const needsOffer = (type: BlockType) => type === "timer" || type === "video";
+export function withOffer(block: Block, offerId: string | undefined): Block {
+  if (!offerId) return block;
+  if (block.type === "timer") return { ...block, offerId };
+  if (block.type === "video") return { ...block, cta: { ...block.cta, offerId } };
+  return block;
+}
+
 // Bloco novo com texto de exemplo, para a pessoa só trocar.
 export function newBlock(type: BlockType): Block {
   const id = newId();
@@ -46,7 +57,25 @@ export function newBlock(type: BlockType): Block {
       };
     case "timer":
       // Nasce sem oferta válida: o editor só oferece o Contador quando há oferta, e troca o id abaixo.
-      return { id, type, offerId: "sem_oferta", title: "Sua oferta termina em", expiredText: "A oferta acabou." };
+      return { id, type, offerId: NO_OFFER, title: "Sua oferta termina em", expiredText: "A oferta acabou." };
+    case "video":
+      // Nasce sem vídeo (espaço reservado) e em pé, como a etapa VSL. A oferta é trocada pela primeira cadastrada.
+      return {
+        id,
+        type,
+        aspect: "9:16",
+        bannerStyle: { icon: "none", animation: "pulse" },
+        pauseScreen: { opacity: 55, blur: false },
+        unmuteButton: { variant: "youtube", size: "lg", animation: "pulse", overlayOpacity: 30 },
+        progressBar: { enabled: true, k: 3 },
+        cta: { label: "Quero garantir minha vaga", showAt: 0, offerId: NO_OFFER, sticky: true, animation: "pulse" },
+        toast: { enabled: false, leadSeconds: 0, windowHours: 48 },
+        liveViewers: { enabled: false, base: 120, spread: 15 },
+      };
+    case "result":
+      return { id, type, variants: [], fallback: { title: "Seu resultado", body: "Explique o que a pessoa ganha com o seu produto." } };
+    case "testimonials":
+      return { id, type, layout: "carousel", items: [] };
     case "percentages":
       return {
         id,

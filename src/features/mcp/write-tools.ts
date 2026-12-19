@@ -381,7 +381,7 @@ export const WRITE_TOOLS = {
 
   converter_em_blocos: tool({
     description:
-      "Converte uma etapa em Blocos, com o mesmo stepId e os mesmos ids de opções (Funil e Respostas continuam contando junto). Hoje converte Pergunta; etapa de Blocos volta igual.",
+      "Converte uma etapa em Blocos, com o mesmo stepId e os mesmos ids de opções (Funil e Respostas continuam contando junto). Converte todos os tipos de etapa; etapa de Blocos volta igual. A VSL vira Título, Texto e Vídeo, e o botão de compra continua o do vídeo.",
     input: { quizId, revisao, proposta_id: propostaId, stepId },
     async run(args, ctx) {
       let notes: string[] = [];

@@ -13,7 +13,7 @@ As tarefas 2 a 7 mexem em `steps/blocks/schema.ts`: uma de cada vez.
 | 4 | Topo compartilhado: avisos, voltar, progresso. Preload. `editar_navegacao` do MCP sem apagar o topo | spec, 3 | sonnet | em revisão (feat/blocos-4-topo-preload) |
 | 5 | Bloco Porcentagens | 3 | sonnet | em revisão (feat/blocos-5-porcentagens) |
 | 6 | Formulário, Carregamento e Contador em bloco | 2 | sonnet | em revisão (branch) |
-| 7 | Vídeo, Resultado e Depoimentos em bloco; converter Informação (`externalImage`) | 6 | sonnet | na fila |
+| 7 | Vídeo, Resultado e Depoimentos em bloco; converter Informação (`externalImage`) | 6 | sonnet | em revisão (branch) |
 | 8 | Espaço, Divisor, Colunas e Selo nos cantos; tirar os tipos antigos do menu | 7 | sonnet | na fila |
 
 A 3 vem antes da 2 porque converter uma Pergunta pode gerar um bloco Botão e um Selo.

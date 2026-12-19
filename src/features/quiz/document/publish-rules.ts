@@ -1,4 +1,5 @@
 import { interactiveOf, optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
+import type { Step } from "@/features/steps/schema";
 import type { QuizDocument } from "./schema";
 
 export type PublishIssue = { code: string; stepId?: string; message: string };
@@ -59,6 +60,13 @@ function blockRuleIssues(doc: QuizDocument): PublishIssue[] {
   return issues;
 }
 
+// Fotos de depoimento da etapa: a Prova social ou os blocos de depoimento.
+function testimonialItems(step: Step) {
+  if (step.type === "socialProof") return step.items;
+  if (step.type === "blocks") return step.blocks.flatMap((b) => (b.type === "testimonials" ? b.items : []));
+  return [];
+}
+
 // Regras de negócio que só valem na publicação. O rascunho pode estar incompleto.
 export function validateForPublish(doc: QuizDocument, now: Date = new Date()): PublishIssue[] {
   const issues: PublishIssue[] = [...playbookMarkerIssues(doc), ...blockRuleIssues(doc)];
@@ -70,14 +78,12 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
   const offers = new Map(doc.offers.map((o) => [o.id, o]));
 
   for (const step of visible) {
-    if (step.type === "socialProof") {
-      for (const item of step.items.filter((i) => !i.consentConfirmed)) {
-        issues.push({
-          code: "social-proof-consent",
-          stepId: step.id,
-          message: `Depoimento ${item.id} sem consentimento confirmado`,
-        });
-      }
+    for (const item of testimonialItems(step).filter((i) => !i.consentConfirmed)) {
+      issues.push({
+        code: "social-proof-consent",
+        stepId: step.id,
+        message: `Depoimento ${item.id} sem consentimento confirmado`,
+      });
     }
     const timer = timerOf(step);
     if (timer) {

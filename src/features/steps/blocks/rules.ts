@@ -42,6 +42,6 @@ export function interactiveWantsButton(blocks: readonly Block[]): boolean {
     // Toque único que avança sozinho não precisa de botão; data e múltipla precisam.
     return !(options.selection.mode === "single" && options.selection.autoAdvance && options.layout !== "date");
   }
-  // Carregamento avança sozinho.
-  return !blocks.some((b) => b.type === "loading");
+  // Carregamento avança sozinho. O vídeo tem o próprio botão de compra (cta), que aparece no tempo certo.
+  return !blocks.some((b) => b.type === "loading" || b.type === "video");
 }
