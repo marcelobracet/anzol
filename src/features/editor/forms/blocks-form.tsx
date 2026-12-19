@@ -5,8 +5,8 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSo
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { ICONS } from "@/features/steps/blocks/blocks-view";
-import { DRAG_NEW, MAX_BLOCKS } from "@/features/steps/blocks/ops";
-import { BLOCK_ICONS, type Block, type BlockIcon, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
+import { countWithColumns, DRAG_NEW, MAX_BLOCKS } from "@/features/steps/blocks/ops";
+import { BLOCK_ICONS, COLUMN_BLOCK_TYPES, type Block, type BlockIcon, type BlocksStep, type BlockType, type ColumnBlock } from "@/features/steps/blocks/schema";
 import { BLOCK_TEMPLATES, needsOffer, newBlock, templateBlocks, withOffer, type BlockTemplate } from "@/features/steps/blocks/templates";
 import { videoAsStep } from "@/features/steps/blocks/video-block-view";
 import { newId } from "@/features/steps/shared/primitives";
@@ -26,7 +26,7 @@ import { SocialProofForm } from "./social-proof-form";
 import { VslForm } from "./vsl-form";
 import { INTERACTIVE_BLOCK_TYPES } from "@/features/steps/blocks/schema";
 import type { RuleQuestion } from "../components/block-common-fields";
-import { errorAt } from "../document-ops";
+import { errorAt, freshBlock } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 import { RICH_TEXT_HINT } from "./info-form";
 
@@ -49,6 +49,9 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   video: "Vídeo",
   result: "Resultado",
   testimonials: "Fotos de depoimento",
+  spacer: "Espaço",
+  divider: "Divisor",
+  columns: "Colunas",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
 const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
@@ -93,6 +96,12 @@ function summary(block: Block): string {
       return [block.fallback.title, ...block.variants.map((v) => v.title)].join(" · ");
     case "testimonials":
       return block.items.length ? `${block.items.length} foto(s)` : "Sem foto";
+    case "spacer":
+      return `${block.height} px`;
+    case "divider":
+      return `Linha ${block.thickness} px`;
+    case "columns":
+      return block.columns.map((c) => c.map((b) => BLOCK_LABELS[b.type]).join(" + ") || "vazia").join(" | ");
   }
 }
 
@@ -166,9 +175,9 @@ function AnswerCardFields({ block, update, questions }: { block: Extract<Block, 
   );
 }
 
-type FieldsProps = { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string; steps: Step[]; stepId: string; offers: StepFormProps["offers"] };
+type FieldsProps = { block: Block; update: (b: Block) => void; questions: QuestionStep[]; cloudName?: string; quizId?: string; steps: Step[]; stepId: string; offers: StepFormProps["offers"]; total?: number };
 
-function BlockFields({ block, update, questions, cloudName, quizId, steps, stepId, offers }: FieldsProps) {
+function BlockFields({ block, update, questions, cloudName, quizId, steps, stepId, offers, total }: FieldsProps) {
   switch (block.type) {
     case "title":
       return (
@@ -339,9 +348,42 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
           cloudName={cloudName}
         />
       );
+    case "spacer":
+      return <NumberField label="Altura (px)" min={4} max={200} step={4} value={block.height} onChange={(height) => update({ ...block, height: Math.max(4, Math.min(200, height ?? 24)) })} />;
+    case "divider":
+      return (
+        <>
+          <SegmentedField
+            label="Linha"
+            value={block.line}
+            options={[
+              { value: "solid", label: "Contínua" },
+              { value: "dashed", label: "Tracejada" },
+              { value: "dotted", label: "Pontilhada" },
+            ]}
+            onChange={(line) => update({ ...block, line })}
+          />
+          <NumberField label="Espessura (px)" min={1} max={8} value={block.thickness} onChange={(thickness) => update({ ...block, thickness: Math.max(1, Math.min(8, thickness ?? 1)) })} />
+          <p className="text-xs text-muted-foreground">A cor da linha é a cor do texto, na aba Estilo.</p>
+        </>
+      );
+    case "columns":
+      return <ColumnsFields block={block} update={update} fields={{ questions, cloudName, quizId, steps, stepId, offers }} total={total} />;
     case "badge":
       return (
         <>
+          <SelectField
+            label="Onde fica"
+            value={block.placement}
+            options={[
+              { value: "flow", label: "No meio da página" },
+              { value: "top-left", label: "Preso no canto de cima, à esquerda" },
+              { value: "top-right", label: "Preso no canto de cima, à direita" },
+              { value: "bottom-left", label: "Preso no canto de baixo, à esquerda" },
+              { value: "bottom-right", label: "Preso no canto de baixo, à direita" },
+            ]}
+            onChange={(placement) => update({ ...block, placement })}
+          />
           <TextField label="Texto" value={block.text} onChange={(text) => update({ ...block, text: text || undefined })} />
           <MediaField
             label="Ícone (opcional)"
@@ -354,6 +396,75 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
         </>
       );
   }
+}
+
+type ColumnsBlock = Extract<Block, { type: "columns" }>;
+type InnerFields = Omit<FieldsProps, "block" | "update">;
+
+// Colunas: cada uma com a própria lista de blocos de conteúdo. O limite de 30 conta os de dentro.
+function ColumnsFields({ block, update, fields, total }: { block: ColumnsBlock; update: (b: Block) => void; fields: InnerFields; total?: number }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const full = (total ?? 0) >= MAX_BLOCKS;
+  const setColumn = (i: number, column: ColumnBlock[]) => update({ ...block, columns: block.columns.map((c, j) => (j === i ? column : c)) });
+  const setCount = (count: number) => {
+    if (count === block.columns.length) return;
+    if (count > block.columns.length) return update({ ...block, columns: [...block.columns, []] });
+    const dropped = block.columns[block.columns.length - 1];
+    if (dropped.length && !window.confirm(`Tirar a última coluna e os ${dropped.length} blocos dela?`)) return;
+    update({ ...block, columns: block.columns.slice(0, count) });
+  };
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <SegmentedField label="Colunas" value={String(block.columns.length) as "2" | "3"} options={[{ value: "2", label: "2" }, { value: "3", label: "3" }]} onChange={(v) => setCount(Number(v))} />
+        <NumberField label="Espaço entre (px)" min={0} max={48} value={block.gap} onChange={(gap) => update({ ...block, gap: Math.max(0, Math.min(48, gap ?? 12)) })} />
+      </div>
+      {block.columns.length === 2 && (
+        <SegmentedField
+          label="Proporção"
+          value={block.ratio}
+          options={[
+            { value: "1:1", label: "Iguais" },
+            { value: "1:2", label: "Direita maior" },
+            { value: "2:1", label: "Esquerda maior" },
+          ]}
+          onChange={(ratio) => update({ ...block, ratio })}
+        />
+      )}
+      {block.columns.map((column, i) => (
+        <fieldset key={i} className="grid gap-2 rounded-md border p-2.5">
+          <legend className="px-1 text-xs font-semibold">Coluna {i + 1}</legend>
+          {column.map((inner, k) => (
+            <div key={inner.id} className="grid gap-2 rounded-md border bg-background p-2">
+              <div className="flex items-center gap-2 text-xs">
+                <button type="button" className="min-w-0 flex-1 truncate text-left font-medium" aria-expanded={open === inner.id} onClick={() => setOpen(open === inner.id ? null : inner.id)}>
+                  {BLOCK_LABELS[inner.type]} · <span className="font-normal text-muted-foreground">{summary(inner)}</span>
+                </button>
+                <button type="button" aria-label="Tirar da coluna" className="text-muted-foreground hover:text-destructive" onClick={() => setColumn(i, column.filter((_, j) => j !== k))}>
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </div>
+              {open === inner.id && <BlockFields {...fields} block={inner} update={(next) => setColumn(i, column.map((b, j) => (j === k ? (next as ColumnBlock) : b)))} />}
+            </div>
+          ))}
+          {column.length < 6 && !full && (
+            <SelectField
+              label="Adicionar na coluna"
+              value=""
+              options={[{ value: "", label: "Escolha um bloco" }, ...COLUMN_BLOCK_TYPES.map((type) => ({ value: type, label: BLOCK_LABELS[type] }))]}
+              onChange={(type) => {
+                if (!type) return;
+                const created = newBlock(type as ColumnBlock["type"]) as ColumnBlock;
+                setColumn(i, [...column, created]);
+                setOpen(created.id);
+              }}
+            />
+          )}
+        </fieldset>
+      ))}
+      <p className="text-xs text-muted-foreground">Ficam lado a lado também no celular. Não aceitam Opções, Botão, Selo nem outras colunas.</p>
+    </>
+  );
 }
 
 type PercentagesBlock = Extract<Block, { type: "percentages" }>;
@@ -434,7 +545,7 @@ type Tab = (typeof TABS)[number][0];
 function BlockEditor(props: FieldsProps & { previous: RuleQuestion[]; onApplyToAll?: (style: BlockStyle) => void }) {
   const { block, update, previous, onApplyToAll, questions } = props;
   const [tab, setTab] = useState<Tab>("content");
-  const style = (block.style ?? undefined) as BlockStyle | undefined;
+  const style = ("style" in block ? block.style : undefined) as BlockStyle | undefined;
   const setStyle = (next: BlockStyle | undefined) => update({ ...block, style: next } as Block);
   return (
     <>
@@ -493,11 +604,13 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
   });
   const hasInteractive = step.blocks.some(isInteractive);
   const blocks = step.blocks;
+  const total = countWithColumns(blocks);
   const setBlocks = (next: Block[]) => onChange({ ...step, blocks: next });
 
   const add = (type: BlockType) => {
     const created = newBlock(type);
     const block = withOffer(created, offers[0]?.id);
+    if (total + countWithColumns([block]) > MAX_BLOCKS) return;
     const at = open ? blocks.findIndex((b) => b.id === open) + 1 : blocks.length;
     setBlocks([...blocks.slice(0, at), block, ...blocks.slice(at)]);
     setOpen(block.id);
@@ -555,8 +668,8 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                         <button
                           type="button"
                           aria-label="Duplicar bloco"
-                          disabled={blocks.length >= MAX_BLOCKS || isInteractive(block)}
-                          onClick={() => setBlocks([...blocks.slice(0, index + 1), { ...structuredClone(block), id: newId() }, ...blocks.slice(index + 1)])}
+                          disabled={total + countWithColumns([block]) > MAX_BLOCKS || isInteractive(block)}
+                          onClick={() => setBlocks([...blocks.slice(0, index + 1), freshBlock(structuredClone(block)), ...blocks.slice(index + 1)])}
                           className="rounded p-1 text-muted-foreground hover:bg-muted disabled:opacity-30"
                         >
                           <Copy className="size-3.5" />
@@ -582,6 +695,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                             steps={steps}
                             stepId={step.id}
                             offers={offers}
+                            total={total}
                             onApplyToAll={onApplyStyleToAll ? (style) => onApplyStyleToAll(block.type, style) : undefined}
                           />
                         </div>
@@ -596,7 +710,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         {blocks.length === 0 && <p className="text-xs text-muted-foreground">Nenhum bloco. Escolha um modelo ou adicione abaixo.</p>}
       </div>
 
-      {blocks.length < MAX_BLOCKS && (
+      {total < MAX_BLOCKS && (
         <div className="grid gap-1.5">
           <p className="text-xs text-muted-foreground">Clique para adicionar {open ? "abaixo do bloco aberto" : "no fim"}, ou arraste para a prévia</p>
           <div className="flex flex-wrap gap-1.5">

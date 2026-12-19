@@ -170,6 +170,7 @@ export function StepList({ steps, selectedId, invalidIds, hasOffers, onSelect, o
               );
             })}
           </div>
+          <p className="px-1 text-[11px] text-muted-foreground">Toda etapa nova nasce em blocos: o tipo é só o ponto de partida.</p>
           {!hasOffers && <p className="px-1 text-[11px] text-muted-foreground">VSL e Oferta com prazo pedem uma oferta criada antes.</p>}
         </div>
       ) : (

@@ -76,6 +76,21 @@ export function newBlock(type: BlockType): Block {
       return { id, type, variants: [], fallback: { title: "Seu resultado", body: "Explique o que a pessoa ganha com o seu produto." } };
     case "testimonials":
       return { id, type, layout: "carousel", items: [] };
+    case "spacer":
+      return { id, type, height: 24 };
+    case "divider":
+      return { id, type, line: "solid", thickness: 1 };
+    case "columns":
+      return {
+        id,
+        type,
+        ratio: "1:1",
+        gap: 12,
+        columns: [
+          [{ id: newId(), type: "card", icon: "check", title: "Antes", body: "Como é hoje." }],
+          [{ id: newId(), type: "card", icon: "star", title: "Depois", body: "Como fica com o plano." }],
+        ],
+      };
     case "percentages":
       return {
         id,

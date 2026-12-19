@@ -1,5 +1,5 @@
 import type { Answers } from "@/features/runtime/engine";
-import type { Block } from "./schema";
+import type { Block, ColumnBlock } from "./schema";
 import type { BlockRules } from "./style";
 
 type WithRules = { rules?: BlockRules | Omit<BlockRules, "when"> };
@@ -17,9 +17,12 @@ export const delayPassed = (rules: WithRules["rules"], elapsed: number): boolean
 
 export const isVisible = (block: WithRules, answers: Answers, elapsed: number) => matchesAnswer(block.rules, answers) && delayPassed(block.rules, elapsed);
 
+// Os blocos da etapa e os de dentro das colunas, na ordem da página.
+export const withColumns = (blocks: readonly Block[]): (Block | ColumnBlock)[] => blocks.flatMap<Block | ColumnBlock>((b) => (b.type === "columns" ? [b, ...b.columns.flat()] : [b]));
+
 export const maxDelay = (blocks: readonly WithRules[]) => blocks.reduce((max, b) => Math.max(max, b.rules?.delaySec ?? 0), 0);
 
-export const hasRules = (block: Block) => Boolean("rules" in block && block.rules && ((("when" in block.rules) && block.rules.when) || block.rules.delaySec));
+export const hasRules = (block: Block | ColumnBlock) => Boolean("rules" in block && block.rules && ((("when" in block.rules) && block.rules.when) || block.rules.delaySec));
 
 // Botões que avançam e que a regra por resposta deixa aparecer. Esperar `delaySec` não conta como sumir.
 export function advanceButtons(blocks: readonly Block[], answers: Answers) {

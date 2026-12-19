@@ -1,9 +1,10 @@
 import { z } from "zod";
-import type { Block, BlockType } from "@/features/steps/blocks/schema";
+import type { Block, BlockType, ColumnBlock } from "@/features/steps/blocks/schema";
 import type { BlockStyle } from "@/features/steps/blocks/style";
 import { QuizDocument, type Theme } from "@/features/quiz/document/schema";
 import type { Step, StepType } from "@/features/steps/schema";
 import { templateBlocks } from "@/features/steps/blocks/templates";
+import { convertToBlocks } from "@/features/steps/blocks/convert";
 import { newId } from "@/features/steps/shared/primitives";
 
 // Tipos com renderer no runtime. Os demais entram junto com as entregas deles.
@@ -130,6 +131,16 @@ export function addStep(doc: QuizDocument, type: AddableStepType, afterId?: stri
   return { doc: insertAt(doc, index, step), id: step.id };
 }
 
+/**
+ * Menu "Nova etapa" do Studio: tudo nasce em blocos. O tipo escolhido é só o ponto de partida
+ * (Pergunta vira Título + Opções, etc.). O MCP continua criando pelo tipo, como hoje.
+ */
+export function addBlocksStep(doc: QuizDocument, type: AddableStepType, afterId?: string): { doc: QuizDocument; id: string } | null {
+  const added = addStep(doc, type, afterId);
+  if (!added) return null;
+  return { ...added, doc: { ...added.doc, steps: added.doc.steps.map((s) => (s.id === added.id ? (convertToBlocks(s)?.step ?? s) : s)) } };
+}
+
 // Escopo do topo (avisos, voltar, progresso): troca a lista de etapas de cada elemento.
 function mapTopScopes(doc: QuizDocument, change: (ids: string[]) => string[]): QuizDocument {
   const top = doc.settings.top;
@@ -145,7 +156,8 @@ export function removeStep(doc: QuizDocument, id: string): QuizDocument {
 
 // Ids internos (opções, variantes, itens) precisam ser novos para o documento seguir íntegro.
 // Bloco copiado: id novo para ele e para as listas que têm id (opções, variantes, fotos, porcentagens).
-function freshBlock(b: Block): Block {
+export function freshBlock<T extends Block | ColumnBlock>(b: T): T;
+export function freshBlock(b: Block): Block {
   const fresh = <T extends { id: string }>(list: T[]) => list.map((item) => ({ ...item, id: newId() }));
   switch (b.type) {
     case "options":
@@ -156,6 +168,8 @@ function freshBlock(b: Block): Block {
       return { ...b, id: newId(), items: fresh(b.items) };
     case "percentages":
       return { ...b, id: newId(), items: fresh(b.items) };
+    case "columns":
+      return { ...b, id: newId(), columns: b.columns.map((column) => column.map((inner) => freshBlock(inner) as ColumnBlock)) };
     default:
       return { ...b, id: newId() };
   }
@@ -246,7 +260,7 @@ export function applyStyleToAll(doc: QuizDocument, type: BlockType, style: Block
   const { position, ...rest } = style;
   const forType: BlockStyle = position && position.mode !== "fixa" ? { ...rest, position } : rest;
   const keepPosition = (b: Block): Block => {
-    const own = b.style as BlockStyle | undefined;
+    const own = ("style" in b ? b.style : undefined) as BlockStyle | undefined;
     const fixed = own?.position?.mode === "fixa" ? { position: own.position } : undefined;
     const without = { ...b } as Block & { style?: unknown };
     delete without.style;

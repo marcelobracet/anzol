@@ -1,4 +1,5 @@
 import { interactiveOf, optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
+import { withColumns } from "@/features/steps/blocks/rules";
 import type { Step } from "@/features/steps/schema";
 import type { QuizDocument } from "./schema";
 
@@ -41,7 +42,7 @@ function blockRuleIssues(doc: QuizDocument): PublishIssue[] {
   const issues: PublishIssue[] = [];
   doc.steps.forEach((step, index) => {
     if (step.type !== "blocks" || step.hidden) return;
-    for (const block of step.blocks) {
+    for (const block of withColumns(step.blocks)) {
       const when = block.rules && "when" in block.rules ? block.rules.when : undefined;
       if (!when) continue;
       const at = doc.steps.findIndex((s) => s.id === when.stepId);
@@ -63,7 +64,7 @@ function blockRuleIssues(doc: QuizDocument): PublishIssue[] {
 // Fotos de depoimento da etapa: a Prova social ou os blocos de depoimento.
 function testimonialItems(step: Step) {
   if (step.type === "socialProof") return step.items;
-  if (step.type === "blocks") return step.blocks.flatMap((b) => (b.type === "testimonials" ? b.items : []));
+  if (step.type === "blocks") return withColumns(step.blocks).flatMap((b) => (b.type === "testimonials" ? b.items : []));
   return [];
 }
 
