@@ -275,3 +275,10 @@
 @media (prefers-reduced-motion: reduce) {
   [class*="q-blk-"] { animation: none; }
 }
+
+/* Preload do quiz: some quando a primeira tela está pronta ou, no máximo, em 1,2 s (mesmo sem JavaScript). */
+@keyframes q-preload-out {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+.q-preload { animation: q-preload-out 150ms ease-out 1050ms forwards; }
+.q-preload[data-ready="1"] { animation: q-preload-out 150ms ease-out forwards; }

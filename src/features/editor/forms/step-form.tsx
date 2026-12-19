@@ -53,6 +53,13 @@ export function StepForm(props: StepFormProps) {
         onChange={(name) => onChange({ ...step, name })}
         error={errorAt(issues, "name")}
       />
+      <TextField
+        label="Seção (opcional)"
+        hint="Vale desta etapa até a próxima com outro nome. Aparece no topo e divide a barra de progresso."
+        maxLength={40}
+        value={step.section}
+        onChange={(section) => onChange({ ...step, section: section.trim() ? section : undefined })}
+      />
       <ConvertToBlocks step={step} onChange={onChange} />
       <Form {...props} />
       {step.type !== "vsl" && <StepBackgroundForm {...props} />}

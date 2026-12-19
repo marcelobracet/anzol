@@ -28,6 +28,16 @@ import type { McpQuizFlagRepository } from "./repository";
 import type { Principal } from "./token-service";
 
 /** Tudo que as ferramentas de escrita usam. Nenhuma publica, faz rollback, arquiva ou mexe em domínio, experimento, Pixel, GA4 ou checkout. */
+// Campo ausente mantém o valor atual e null apaga: quem manda só as três chaves de antes não perde o topo.
+function settingsKeeping(current: QuizDocument["settings"], next: { showProgress: boolean; allowBack: boolean; mode: "quiz" | "vsl"; top?: unknown; preload?: unknown }) {
+  const settings: Record<string, unknown> = { ...current, showProgress: next.showProgress, allowBack: next.allowBack, mode: next.mode };
+  for (const key of ["top", "preload"] as const) {
+    if (next[key] === null) delete settings[key];
+    else if (next[key] !== undefined) settings[key] = next[key];
+  }
+  return settings as QuizDocument["settings"];
+}
+
 // Quem manda o tema sem blockStyles (clientes antigos) não apaga o estilo por tipo; {} apaga.
 function themeKeepingBlockStyles(current: QuizDocument["theme"], next: Record<string, unknown>): QuizDocument["theme"] {
   const theme = { ...next } as QuizDocument["theme"] & { blockStyles?: unknown };
@@ -434,15 +444,21 @@ export const WRITE_TOOLS = {
   }),
 
   editar_navegacao: tool({
-    description: "Troca a navegação: barra de progresso, botão voltar e modo (quiz ou só VSL).",
+    description: "Troca a navegação: barra de progresso, botão voltar, modo (quiz ou só VSL), topo e preload.",
     input: {
       quizId,
       revisao,
       proposta_id: propostaId,
-      navegacao: z.object({ showProgress: z.boolean(), allowBack: z.boolean(), mode: z.enum(["quiz", "vsl"]) }),
+      navegacao: z.object({
+        showProgress: z.boolean(),
+        allowBack: z.boolean(),
+        mode: z.enum(["quiz", "vsl"]),
+        top: z.array(z.record(z.string(), z.unknown())).nullable().optional().describe("Topo (avisos, voltar, progresso). Ausente mantém o atual; null apaga."),
+        preload: z.record(z.string(), z.unknown()).nullable().optional().describe("Preload com a logo. Ausente mantém o atual; null apaga."),
+      }),
     },
     async run(args, ctx) {
-      return edit(ctx, args, (doc) => updateSettings(doc, args.navegacao), "Editar navegação");
+      return edit(ctx, args, (doc) => updateSettings(doc, settingsKeeping(doc.settings, args.navegacao)), "Editar navegação");
     },
   }),
 

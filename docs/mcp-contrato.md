@@ -158,7 +158,7 @@ Todas as funções da coluna "Usa" estão em `src/features/editor/document-ops.t
 | `ocultar_etapa` | `quizId`, `revisao`, `stepId`, `oculta` | `toggleHidden` (com valor explícito, não alterna) |
 | `remover_etapa` | `quizId`, `revisao`, `stepId` | `removeStep` |
 | `editar_tema` | `quizId`, `revisao`, `tema` | `updateTheme` (`blockStyles` ausente mantém o atual, `{}` apaga) |
-| `editar_navegacao` | `quizId`, `revisao`, `navegacao` | `updateSettings` |
+| `editar_navegacao` | `quizId`, `revisao`, `navegacao` | `updateSettings` (`top` e `preload` opcionais: ausente mantém, `null` apaga) |
 | `salvar_oferta` | `quizId`, `revisao`, `oferta` | sem link de checkout pelo MCP |
 
 Todas devolvem `{ revisao, avisos }`. `editar_etapa` recebe a etapa inteira, não um "patch", para o schema validar o objeto completo e não haver merge ambíguo.

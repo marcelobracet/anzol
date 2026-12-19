@@ -1,5 +1,7 @@
 import type { Viewport } from "next";
+import { PreloadLayer, PreloadScript } from "@/features/runtime/components/preload-layer";
 import { fontClassName } from "@/features/runtime/fonts";
+import { mediaEnv } from "@/lib/env";
 import { themeStyle } from "@/features/runtime/theme";
 import { quizFromParams } from "./load";
 import "../../../../globals.css";
@@ -26,7 +28,10 @@ export default async function RuntimeLayout({ children, params }: LayoutProps<"/
   return (
     <html lang={quiz.locale} className={`${fontClassName(theme.font)} antialiased`}>
       <body style={themeStyle(theme)} className="min-h-dvh bg-[var(--q-bg)] text-[var(--q-text)]">
+        {/* Sem preload ligado, nada disto vai ao HTML. A camada vem antes do conteúdo; o script, no fim do body. */}
+        <PreloadLayer preload={quiz.document.settings.preload} theme={theme} cloudName={mediaEnv().CLOUDINARY_CLOUD_NAME} />
         {children}
+        <PreloadScript preload={quiz.document.settings.preload} />
       </body>
     </html>
   );

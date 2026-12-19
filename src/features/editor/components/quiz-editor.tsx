@@ -266,6 +266,7 @@ export function QuizEditor({
               cloudName={cloudName}
               onTheme={(theme) => update(updateTheme(doc, theme))}
               onSettings={(settings) => update(updateSettings(doc, settings))}
+              steps={doc.steps}
               tracking={doc.tracking}
               onTracking={(tracking) => update({ ...doc, tracking })}
             />

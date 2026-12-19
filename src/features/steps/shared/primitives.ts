@@ -86,4 +86,6 @@ export const StepBase = z.object({
   name: z.string().min(1).max(80), // rótulo interno no Studio e no funil
   hidden: z.boolean().default(false),
   background: StepBackground.optional(),
+  // Nome da seção: vale desta etapa até a próxima com outro nome (topo e barra em partes).
+  section: z.string().trim().min(1).max(40).optional(),
 });

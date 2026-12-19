@@ -271,6 +271,23 @@ describe("edição direta", () => {
     expect((await repo.findById(quizId))!.draftDocument.theme.blockStyles).toBeUndefined();
   });
 
+  it("editar_navegacao só com as três chaves mantém topo e preload; null apaga", async () => {
+    const t = await token();
+    const created = await novo(t);
+    const quizId = created.quizId;
+    let revisao = created.revisao;
+    const top = [{ type: "back", center: "auto" }];
+    const preload = { enabled: true, animation: "pulse" };
+    revisao = (await call("editar_navegacao", { quizId, revisao, navegacao: { showProgress: true, allowBack: true, mode: "quiz", top, preload } }, t)).revisao;
+    revisao = (await call("editar_navegacao", { quizId, revisao, navegacao: { showProgress: false, allowBack: true, mode: "quiz" } }, t)).revisao;
+    let settings = (await repo.findById(quizId))!.draftDocument.settings;
+    expect(settings).toMatchObject({ showProgress: false, top, preload });
+    await call("editar_navegacao", { quizId, revisao, navegacao: { showProgress: false, allowBack: true, mode: "quiz", top: null } }, t);
+    settings = (await repo.findById(quizId))!.draftDocument.settings;
+    expect(settings.top).toBeUndefined();
+    expect(settings.preload).toEqual(preload);
+  });
+
   it("20 escritas por minuto por token", async () => {
     const t = await token();
     for (let i = 0; i < 20; i++) await call("criar_quiz", { nome: `Q${i}`, origem: { tipo: "vazio" } }, t);
