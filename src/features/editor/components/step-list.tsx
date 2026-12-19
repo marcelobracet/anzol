@@ -4,7 +4,10 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  AlertTriangle,
   AtSign,
+  Circle,
+  CircleCheckBig,
   CircleCheck,
   CircleHelp,
   Copy,
@@ -24,7 +27,18 @@ import {
 import { useId, useState } from "react";
 import type { Step } from "@/features/steps/schema";
 import type { StepType } from "@/features/steps/schema";
-import { ADDABLE_STEP_TYPES, OFFER_STEP_TYPES, STEP_TYPE_LABELS, type AddableStepType } from "../document-ops";
+import type { StepReview } from "@/features/steps/shared/primitives";
+import { ADDABLE_STEP_TYPES, OFFER_STEP_TYPES, STEP_TYPE_LABELS, reviewSummary, type AddableStepType } from "../document-ops";
+
+// Marca de revisão: sem marca, precisa de atenção, tudo certo. Um toque passa para a próxima.
+const NEXT_REVIEW: Record<"none" | StepReview["state"], StepReview["state"] | undefined> = { none: "attention", attention: "ok", ok: undefined };
+export const REVIEW_LABELS = { none: "Sem marca", attention: "Precisa de atenção", ok: "Tudo certo" } as const;
+
+export function ReviewIcon({ state, className = "size-3.5" }: { state: StepReview["state"] | undefined; className?: string }) {
+  if (state === "ok") return <CircleCheckBig className={`${className} text-success`} aria-hidden />;
+  if (state === "attention") return <AlertTriangle className={`${className} text-warning`} aria-hidden />;
+  return <Circle className={`${className} text-muted-foreground/50`} aria-hidden />;
+}
 
 // Ícone por tipo de etapa: o mesmo na lista e no menu de adicionar.
 export const STEP_TYPE_ICONS: Record<StepType, LucideIcon> = {
@@ -50,6 +64,7 @@ type Props = {
   onDuplicate: (id: string) => void;
   onRemove: (id: string) => void;
   onToggleHidden: (id: string) => void;
+  onReview: (id: string, review: StepReview | undefined) => void;
 };
 
 function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
@@ -58,7 +73,7 @@ function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
   selected: boolean;
   invalid: boolean;
   canRemove: boolean;
-} & Pick<Props, "onSelect" | "onDuplicate" | "onRemove" | "onToggleHidden">) {
+} & Pick<Props, "onSelect" | "onDuplicate" | "onRemove" | "onToggleHidden" | "onReview">) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const Icon = STEP_TYPE_ICONS[step.type];
   const icon = "rounded p-1.5 lg:p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30";
@@ -89,8 +104,23 @@ function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
           <span className="block truncate text-xs text-muted-foreground">
             {STEP_TYPE_LABELS[step.type]}
             {step.hidden && " · oculta"}
+            {step.review?.state === "attention" && step.review.note && ` · ${step.review.note}`}
           </span>
         </span>
+      </button>
+      {/* Fica sempre à vista: é o que a equipe procura ao bater o olho na lista. */}
+      <button
+        type="button"
+        className="rounded p-1.5 lg:p-1 hover:bg-muted"
+        title={`${REVIEW_LABELS[step.review?.state ?? "none"]}. Toque para marcar como ${REVIEW_LABELS[NEXT_REVIEW[step.review?.state ?? "none"] ?? "none"].toLowerCase()}`}
+        aria-label={`Estado: ${REVIEW_LABELS[step.review?.state ?? "none"]}. Trocar`}
+        onClick={() => {
+          const state = NEXT_REVIEW[step.review?.state ?? "none"];
+          // A nota só vale enquanto a etapa precisa de atenção.
+          actions.onReview(step.id, state ? { state, ...(state === "attention" && step.review?.note ? { note: step.review.note } : {}) } : undefined);
+        }}
+      >
+        <ReviewIcon state={step.review?.state} />
       </button>
       {/* Com mouse, os botões só ocupam espaço no hover ou no foco: invisíveis, eles cortavam o nome da etapa. */}
       <span className="flex [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:w-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:w-auto [@media(hover:hover)]:group-focus-within:opacity-100">
@@ -110,6 +140,10 @@ function StepRow({ step, index, selected, invalid, canRemove, ...actions }: {
 
 export function StepList({ steps, selectedId, invalidIds, hasOffers, onSelect, onMove, onAdd, ...actions }: Props) {
   const [adding, setAdding] = useState(false);
+  const [onlyAttention, setOnlyAttention] = useState(false);
+  const summary = reviewSummary(steps);
+  // Filtrar não muda a ordem: arrastar continua valendo entre as que aparecem.
+  const shown = onlyAttention ? steps.filter((s) => s.review?.state === "attention") : steps;
   const dndId = useId(); // id estável evita divergência de hidratação no aria-describedby
 
   const sensors = useSensors(
@@ -122,14 +156,32 @@ export function StepList({ steps, selectedId, invalidIds, hasOffers, onSelect, o
 
   return (
     <div className="grid grid-cols-1 gap-3">
+      {(summary.ok > 0 || summary.attention > 0) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1">
+            <ReviewIcon state="attention" className="size-3" /> {summary.attention}
+          </span>
+          <span className="flex items-center gap-1">
+            <ReviewIcon state="ok" className="size-3" /> {summary.ok}
+          </span>
+          <span className="flex items-center gap-1">
+            <ReviewIcon state={undefined} className="size-3" /> {summary.none}
+          </span>
+          {summary.attention > 0 && (
+            <button type="button" aria-pressed={onlyAttention} onClick={() => setOnlyAttention(!onlyAttention)} className="ml-auto underline-offset-2 hover:text-foreground hover:underline">
+              {onlyAttention ? "Ver todas" : "Só as que precisam de atenção"}
+            </button>
+          )}
+        </div>
+      )}
       <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={steps.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={shown.map((s) => s.id)} strategy={verticalListSortingStrategy}>
           <ol className="grid grid-cols-1 gap-1.5">
-            {steps.map((step, index) => (
+            {shown.map((step) => (
               <StepRow
                 key={step.id}
                 step={step}
-                index={index}
+                index={steps.indexOf(step)}
                 selected={step.id === selectedId}
                 invalid={invalidIds.has(step.id)}
                 canRemove={steps.length > 1}

@@ -3,6 +3,7 @@ import type { Block, BlockType, ColumnBlock } from "@/features/steps/blocks/sche
 import type { BlockStyle } from "@/features/steps/blocks/style";
 import { QuizDocument, type Theme } from "@/features/quiz/document/schema";
 import type { Step, StepType } from "@/features/steps/schema";
+import type { StepReview } from "@/features/steps/shared/primitives";
 import { templateBlocks } from "@/features/steps/blocks/templates";
 import { convertToBlocks } from "@/features/steps/blocks/convert";
 import { newId } from "@/features/steps/shared/primitives";
@@ -176,7 +177,8 @@ export function freshBlock(b: Block): Block {
 }
 
 function withFreshIds(step: Step): Step {
-  const copy = { ...structuredClone(step), id: newId(), name: `${step.name} (cópia)` };
+  // A cópia é uma etapa nova: começa sem marca de revisão.
+  const copy = { ...structuredClone(step), id: newId(), name: `${step.name} (cópia)`, review: undefined };
   switch (copy.type) {
     case "question":
       return { ...copy, options: copy.options.map((o) => ({ ...o, id: newId() })) };
@@ -213,6 +215,15 @@ export function moveStep(doc: QuizDocument, fromId: string, toId: string): QuizD
 
 export function replaceStep(doc: QuizDocument, step: Step): QuizDocument {
   return { ...doc, steps: doc.steps.map((s) => (s.id === step.id ? step : s)) };
+}
+
+export function setStepReview(doc: QuizDocument, id: string, review: StepReview | undefined): QuizDocument {
+  return { ...doc, steps: doc.steps.map((s) => (s.id === id ? { ...s, review } : s)) };
+}
+
+// Quantas etapas estão em cada estado (para o resumo acima da lista).
+export function reviewSummary(steps: Step[]): { ok: number; attention: number; none: number } {
+  return steps.reduce((n, s) => ({ ...n, [s.review?.state ?? "none"]: n[s.review?.state ?? "none"] + 1 }), { ok: 0, attention: 0, none: 0 });
 }
 
 export function toggleHidden(doc: QuizDocument, id: string): QuizDocument {

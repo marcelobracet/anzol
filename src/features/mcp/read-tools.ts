@@ -105,6 +105,7 @@ function documentSummary(doc: QuizDocument) {
       titulo: s.name,
       oculta: !!s.hidden,
       ...(offerOf(s) ? { oferta: offerOf(s) } : {}),
+      ...(s.review ? { estado: s.review.state === "ok" ? "tudo_certo" : "precisa_atencao", ...(s.review.note ? { nota: s.review.note } : {}) } : {}),
       ...(s.type === "blocks" && interactiveOf(s) ? { interativo: interactiveOf(s)!.kind } : {}),
       ...(s.type === "blocks" && offersOf(s).length ? { ofertas: offersOf(s) } : {}),
     })),

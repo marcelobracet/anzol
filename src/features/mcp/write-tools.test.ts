@@ -260,6 +260,19 @@ describe("edição direta", () => {
     expect(doc.offers).toEqual([{ id: offer.ofertaId, provider: "hotmart", productId: "P1", fullPriceUrl: CHECKOUT_PENDENTE }]);
   });
 
+  it("editar_etapa sem a marca de revisão mantém a que a equipe pôs", async () => {
+    const t = await token();
+    const created = await novo(t);
+    const quizId = created.quizId;
+    let revisao = created.revisao;
+    const step = (await repo.findById(quizId))!.draftDocument.steps[0];
+    revisao = (await call("editar_etapa", { quizId, revisao, etapa: { ...step, review: { state: "attention", note: "trocar a foto" } } }, t)).revisao;
+    await call("editar_etapa", { quizId, revisao, etapa: { ...step, name: "Novo nome" } }, t);
+    const after = (await repo.findById(quizId))!.draftDocument.steps[0];
+    expect(after.name).toBe("Novo nome");
+    expect(after.review).toEqual({ state: "attention", note: "trocar a foto" });
+  });
+
   it("editar_tema sem blockStyles mantém o estilo por tipo; {} apaga", async () => {
     const t = await token();
     const created = await novo(t);
