@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fullDocumentInput } from "@/features/quiz/document/fixtures";
 import { QuizDocument } from "@/features/quiz/document/schema";
 import type { PublishedQuiz } from "@/features/runtime/published-source";
+import { convertToBlocks } from "@/features/steps/blocks/convert";
 import { createTrackService, type CheckoutSession, type TrackDeps } from "./track-service";
 
 const QUIZ_ID = "6f1c2a3e-1111-4222-8333-944455556666";
@@ -188,6 +189,15 @@ describe("answer (respostas do quiz)", () => {
     expect(result).toEqual({ success: true, data: { stored: true, capi: "skipped" } });
     expect(deps.events[0]).toMatchObject({ type: "answer", stepId: QUESTION_ID, optionIds: ["opt_30"] });
     expect(deps.capi).not.toHaveBeenCalled();
+  });
+
+  it("aceita resposta de etapa convertida em Blocos (bloco Opções, mesmo stepId) e recusa opção que não existe", async () => {
+    const base = QuizDocument.parse(fullDocumentInput());
+    const converted = { ...base, steps: base.steps.map((s) => (s.id === QUESTION_ID ? convertToBlocks(s)!.step : s)) };
+    deps.loadQuiz = vi.fn().mockResolvedValue({ ...quiz(), document: QuizDocument.parse(converted) });
+    const service = createTrackService(deps);
+    expect(await service.track(request(answer()))).toMatchObject({ success: true });
+    expect(await service.track(request(answer({ optionIds: ["opt_99"] })))).toMatchObject({ success: false, status: 400 });
   });
 
   it("recusa opção que não existe, sem opções ou fora de uma pergunta", async () => {

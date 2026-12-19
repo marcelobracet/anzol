@@ -1,4 +1,4 @@
-import { optionsOf } from "@/features/steps/interactive";
+import { optionsOf, titleOf as stepTitle } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 
 /** Histograma: quantas sessões viram `viewed` steps diferentes. */
@@ -45,7 +45,7 @@ export type QuestionReport = {
 };
 
 // O título é conteúdo da etapa (vira bloco depois); sem ele, usa o nome interno.
-const titleOf = (step: Step) => ("title" in step && step.title) || step.name;
+const titleOf = (step: Step) => stepTitle(step) ?? step.name;
 
 // Distribuição por pergunta, na ordem do quiz. Opções removidas de versões antigas aparecem como "(opção removida)".
 export function buildAnswerReport(steps: Step[], counts: AnswerCount[], answeredByStep: Record<string, number>): QuestionReport[] {

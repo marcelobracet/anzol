@@ -43,7 +43,7 @@ export const questionCoreShape = {
   options: z.array(QuestionOption).min(2).max(12),
 };
 
-const dateLayoutRule = {
+export const dateLayoutRule = {
   check: (s: { layout: "list" | "grid" | "date"; date?: unknown; selection: { mode: "single" | "multi" } }) =>
     s.layout !== "date" || (s.date && s.selection.mode === "single"),
   params: { message: "Layout de data precisa das caixas configuradas e de escolha única", path: ["date"] },

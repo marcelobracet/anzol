@@ -1,5 +1,6 @@
 import type { PublishedQuiz } from "@/features/runtime/published-source";
 import type { LeadFormStep } from "@/features/steps/lead-form/schema";
+import { optionsOf, videoOf } from "@/features/steps/interactive";
 import { isMilestone } from "@/features/steps/vsl/milestones";
 import { buildCapiEvent, type CapiEvent } from "./capi";
 import { consentRequired } from "./consent";
@@ -126,13 +127,14 @@ export function createTrackService(deps: TrackDeps) {
       if (request.stepId && !step) return invalid("Step inexistente");
 
       if (request.type === "vsl_progress") {
-        if (step?.type !== "vsl") return invalid("Progresso fora de um step VSL");
+        if (!step || !videoOf(step)) return invalid("Progresso fora de um step VSL");
         if (request.videoSecond === undefined || !isMilestone(request.videoSecond)) return invalid("Segundo do vídeo inválido");
       }
 
       if (request.type === "answer") {
-        if (step?.type !== "question") return invalid("Resposta fora de uma pergunta");
-        const valid = new Set(step.options.map((o) => o.id));
+        const question = step && optionsOf(step);
+        if (!question) return invalid("Resposta fora de uma pergunta");
+        const valid = new Set(question.options.map((o) => o.id));
         if (!request.optionIds?.length || !request.optionIds.every((id) => valid.has(id))) return invalid("Opção inválida");
       }
 

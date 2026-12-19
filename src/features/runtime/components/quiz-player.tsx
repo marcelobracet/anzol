@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import { imageUrl } from "@/features/media/cloudinary";
 import { MediaView } from "@/features/media/components/media-view";
+import { gaStepType, optionsOf, videoOf } from "@/features/steps/interactive";
 import { StepView } from "@/features/steps/registry";
 import { ConsentBanner } from "@/features/tracking/client/consent-banner";
 import { useTracker } from "@/features/tracking/client/use-tracker";
@@ -58,7 +59,7 @@ export function QuizPlayer({
   });
   const describeStep = useCallback((stepId: string) => {
     const index = stepsRef.current.findIndex((s) => s.id === stepId);
-    return index < 0 ? undefined : { id: stepId, type: stepsRef.current[index].type, index };
+    return index < 0 ? undefined : { id: stepId, type: gaStepType(stepsRef.current[index]), index };
   }, []);
   const tracker = useTracker({
     enabled: Boolean(tracking),
@@ -80,7 +81,7 @@ export function QuizPlayer({
     if (!current || trackedIndex.current === state.index) return;
     // Avançou: registra a resposta da pergunta que ficou para trás (a última vale se a pessoa voltar e mudar).
     const previous = trackedIndex.current === null ? undefined : steps[trackedIndex.current];
-    if (previous?.type === "question" && trackedIndex.current! < state.index) {
+    if (previous && optionsOf(previous) && trackedIndex.current! < state.index) {
       const optionIds = state.answers[previous.id];
       if (optionIds?.length) void track("answer", previous.id, { optionIds });
     }
@@ -90,7 +91,7 @@ export function QuizPlayer({
       void track("quiz_start", current.id);
     }
     void track("step_view", current.id);
-    if (current.type === "vsl") void track("vsl_view", current.id);
+    if (videoOf(current)) void track("vsl_view", current.id);
   }, [state.index, state.answers, current, track, steps]);
 
   useEffect(() => {

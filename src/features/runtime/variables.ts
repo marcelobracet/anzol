@@ -1,3 +1,4 @@
+import { optionsOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 
 export type VariableOption = { token: string; label: string; group: "lead" | "answer" };
@@ -8,7 +9,7 @@ export function availableVariables(steps: Step[], currentStepId: string): Variab
   const at = steps.findIndex((s) => s.id === currentStepId);
   const before = at < 0 ? steps : steps.slice(0, at);
   for (const step of before) {
-    if (step.type === "question") list.push({ token: `answer.${step.id}`, label: `Resposta: ${step.name}`, group: "answer" });
+    if (optionsOf(step)) list.push({ token: `answer.${step.id}`, label: `Resposta: ${step.name}`, group: "answer" });
   }
   return list;
 }

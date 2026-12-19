@@ -30,4 +30,17 @@ export function advanceButtons(blocks: readonly Block[], answers: Answers) {
  * O botão automático da etapa aparece quando nenhum bloco Botão que avança pode aparecer:
  * assim a pessoa nunca fica presa.
  */
-export const showsAutoButton = (blocks: readonly Block[], answers: Answers) => advanceButtons(blocks, answers).length === 0;
+export function showsAutoButton(blocks: readonly Block[], answers: Answers): boolean {
+  if (advanceButtons(blocks, answers).length > 0) return false;
+  return interactiveWantsButton(blocks);
+}
+
+// Tabela da spec: sem bloco Botão, quem pede o botão automático.
+export function interactiveWantsButton(blocks: readonly Block[]): boolean {
+  const options = blocks.find((b) => b.type === "options");
+  if (options?.type === "options") {
+    // Toque único que avança sozinho não precisa de botão; data e múltipla precisam.
+    return !(options.selection.mode === "single" && options.selection.autoAdvance && options.layout !== "date");
+  }
+  return true;
+}
