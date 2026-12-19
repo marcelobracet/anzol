@@ -79,7 +79,7 @@ export function QuestionView({ step, ctx, dispatch, cloudName, runtime, isFirst 
   );
 }
 
-function optionColors(filled: boolean, selected: boolean): string {
+export function optionColors(filled: boolean, selected: boolean): string {
   if (filled) {
     return `border-transparent bg-[var(--q-primary)] py-5 text-[var(--q-on-primary)] shadow-md ${selected ? "ring-4 ring-[var(--q-accent)]/50" : ""}`;
   }

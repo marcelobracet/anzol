@@ -1,6 +1,19 @@
 import { z } from "zod";
 import { Id, ImageMedia, Media, RichText, StepBase, Text, VoiceNote } from "../shared/primitives";
-import { CommonFields, MediaFields, StyleFields } from "./style";
+import { dateLayoutRule, questionCoreShape } from "../question/schema";
+import { CommonFields, CommonInteractiveFields, MediaFields, StyleFields } from "./style";
+
+// Opções em bloco: os campos da Pergunta, sem título, subtítulo e mídia (que viram blocos) e sem o texto
+// do botão, que mora no bloco Botão.
+const optionsSelection = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("single"), autoAdvance: z.boolean().default(true) }),
+  z.object({ mode: z.literal("multi"), min: z.number().int().min(1).default(1), max: z.number().int().min(1).optional() }),
+]);
+export const optionsBlockShape = { ...questionCoreShape, selection: optionsSelection };
+
+// Tipos de bloco interativos: no máximo um por etapa.
+export const INTERACTIVE_BLOCK_TYPES = ["options"] as const;
+export type InteractiveBlockType = (typeof INTERACTIVE_BLOCK_TYPES)[number];
 
 // Ícones dos cards (desenhados no runtime com lucide). Lista curta para o editor ficar simples.
 export const BLOCK_ICONS = ["sparkles", "heart", "sun", "droplet", "leaf", "smile", "check", "star", "clock", "shield"] as const;
@@ -36,6 +49,8 @@ export const Block = z.discriminatedUnion("type", [
     action: z.discriminatedUnion("type", [z.object({ type: z.literal("advance") }), z.object({ type: z.literal("checkout"), offerId: Id })]),
     ...CommonFields,
   }),
+  // Interativo: as opções da Pergunta. A resposta é da etapa (stepId), como hoje.
+  z.object({ id: Id, type: z.literal("options"), ...optionsBlockShape, ...CommonInteractiveFields }),
   // Selo: a pílula acima do título que a Pergunta já tem. Sem texto e sem imagem, não aparece.
   z.object({
     id: Id,
@@ -58,5 +73,12 @@ export const BlocksStep = StepBase.extend({
   verticalAlign: z.enum(["top", "center"]).optional(), // sem valor: topo, como hoje
   // Texto do botão automático. Sem ele e sem bloco Botão, o automático diz "Continuar".
   ctaLabel: Text.min(1).optional(),
+}).superRefine((step, ctx) => {
+  // Só conta tipos novos: nenhum documento de antes tem interativo em bloco.
+  const interactive = step.blocks.filter((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type));
+  if (interactive.length > 1) ctx.addIssue({ code: "custom", message: "Só um bloco interativo por etapa", path: ["blocks"] });
+  step.blocks.forEach((b, i) => {
+    if (b.type === "options" && !dateLayoutRule.check(b)) ctx.addIssue({ code: "custom", message: dateLayoutRule.params.message, path: ["blocks", i, "date"] });
+  });
 });
 export type BlocksStep = z.infer<typeof BlocksStep>;

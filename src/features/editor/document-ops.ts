@@ -146,7 +146,10 @@ function withFreshIds(step: Step): Step {
     case "socialProof":
       return { ...copy, items: copy.items.map((i) => ({ ...i, id: newId() })) };
     case "blocks":
-      return { ...copy, blocks: copy.blocks.map((b) => ({ ...b, id: newId() })) };
+      return {
+        ...copy,
+        blocks: copy.blocks.map((b) => (b.type === "options" ? { ...b, id: newId(), options: b.options.map((o) => ({ ...o, id: newId() })) } : { ...b, id: newId() })),
+      };
     default:
       return copy;
   }

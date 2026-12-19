@@ -25,6 +25,18 @@ export function newBlock(type: BlockType): Block {
       return { id, type, action: { type: "advance" } };
     case "badge":
       return { id, type, text: "Teste gratuito", placement: "flow" };
+    case "options":
+      return {
+        id,
+        type,
+        optionStyle: "card",
+        layout: "list",
+        selection: { mode: "single", autoAdvance: true },
+        options: [
+          { id: newId(), label: "Opção 1", score: 0, tags: [] },
+          { id: newId(), label: "Opção 2", score: 0, tags: [] },
+        ],
+      };
   }
 }
 

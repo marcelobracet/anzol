@@ -17,6 +17,10 @@ import { MediaField } from "../components/media-field";
 import { VoiceNoteField } from "../components/voice-note-field";
 import { ImageStyleFields, MediaVariantsFields, TextStyleFields, TextVariantsFields } from "../components/block-style-fields";
 import { RichTextEditor } from "../components/rich-text-editor";
+import { AnswersSection } from "./question-form";
+import { optionsOf } from "@/features/steps/interactive";
+import { INTERACTIVE_BLOCK_TYPES } from "@/features/steps/blocks/schema";
+import type { RuleQuestion } from "../components/block-common-fields";
 import { errorAt } from "../document-ops";
 import type { StepFormProps } from "./form-props";
 import { RICH_TEXT_HINT } from "./info-form";
@@ -32,11 +36,12 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   voiceNote: "Áudio do WhatsApp",
   button: "Botão",
   badge: "Selo",
+  options: "Opções",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
 const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
 
-type QuestionStep = Extract<Step, { type: "question" }>;
+type QuestionStep = RuleQuestion;
 
 function summary(block: Block): string {
   switch (block.type) {
@@ -60,6 +65,8 @@ function summary(block: Block): string {
       return `${block.label ?? "Continuar"} · ${block.action.type === "checkout" ? "checkout" : "avança"}`;
     case "badge":
       return block.text ?? (block.image ? "Imagem" : "Vazio");
+    case "options":
+      return block.options.map((o) => o.label).join(" · ");
   }
 }
 
@@ -214,6 +221,17 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
           {block.action.type === "advance" && <p className="text-xs text-muted-foreground">Na última etapa, o botão que avança não aparece.</p>}
         </>
       );
+    case "options":
+      return (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField label="Rótulo das opções" placeholder="Você é:" value={block.prompt} onChange={(v) => update({ ...block, prompt: v || undefined })} />
+            <TextField label="Rodapé" placeholder="⏱ Leva 2 minutos" value={block.footnote} onChange={(v) => update({ ...block, footnote: v || undefined })} />
+          </div>
+          <AnswersSection value={block} set={(patch) => update({ ...block, ...patch })} cloudName={cloudName} />
+          <p className="text-xs text-muted-foreground">O texto do botão fica no bloco Botão. Sem ele, a etapa usa o botão automático quando precisa.</p>
+        </>
+      );
     case "badge":
       return (
         <>
@@ -231,6 +249,8 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
   }
 }
 
+const isInteractive = (b: Block) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type);
+
 const TABS = [
   ["content", "Conteúdo"],
   ["style", "Estilo"],
@@ -239,7 +259,7 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 // As mesmas três abas em todo bloco.
-function BlockEditor(props: FieldsProps & { previous: QuestionStep[]; onApplyToAll?: (style: BlockStyle) => void }) {
+function BlockEditor(props: FieldsProps & { previous: RuleQuestion[]; onApplyToAll?: (style: BlockStyle) => void }) {
   const { block, update, previous, onApplyToAll, questions } = props;
   const [tab, setTab] = useState<Tab>("content");
   const style = (block.style ?? undefined) as BlockStyle | undefined;
@@ -270,7 +290,8 @@ function BlockEditor(props: FieldsProps & { previous: QuestionStep[]; onApplyToA
       )}
       {tab === "rules" && (
         <>
-          <RulesFields rules={block.rules} onChange={(rules) => update({ ...block, rules } as Block)} questions={previous} allowAnswerRule />
+          <RulesFields rules={block.rules} onChange={(rules) => update({ ...block, rules } as Block)} questions={previous} allowAnswerRule={!isInteractive(block)} />
+          {isInteractive(block) && <p className="text-xs text-muted-foreground">Opções não somem por resposta: parte das pessoas não veria a pergunta e o Funil perderia a base.</p>}
           {questions.length > previous.length && <p className="text-xs text-muted-foreground">Só aparecem perguntas que vêm antes desta etapa.</p>}
         </>
       )}
@@ -288,9 +309,17 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const questions = steps.filter((s): s is QuestionStep => s.type === "question");
+  // Perguntas do quiz: etapas antigas e etapas de blocos com Opções.
+  const questions: RuleQuestion[] = steps.flatMap((s) => {
+    const q = optionsOf(s);
+    return q && s.id !== step.id ? [{ id: s.id, name: s.name, options: q.options }] : [];
+  });
   const here = steps.findIndex((s) => s.id === step.id);
-  const previous = (here < 0 ? steps : steps.slice(0, here)).filter((s): s is QuestionStep => s.type === "question");
+  const previous: RuleQuestion[] = (here < 0 ? steps : steps.slice(0, here)).flatMap((s) => {
+    const q = optionsOf(s);
+    return q ? [{ id: s.id, name: s.name, options: q.options }] : [];
+  });
+  const hasInteractive = step.blocks.some(isInteractive);
   const blocks = step.blocks;
   const setBlocks = (next: Block[]) => onChange({ ...step, blocks: next });
 
@@ -353,7 +382,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                         <button
                           type="button"
                           aria-label="Duplicar bloco"
-                          disabled={blocks.length >= MAX_BLOCKS}
+                          disabled={blocks.length >= MAX_BLOCKS || isInteractive(block)}
                           onClick={() => setBlocks([...blocks.slice(0, index + 1), { ...structuredClone(block), id: newId() }, ...blocks.slice(index + 1)])}
                           className="rounded p-1 text-muted-foreground hover:bg-muted disabled:opacity-30"
                         >
@@ -398,22 +427,26 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         <div className="grid gap-1.5">
           <p className="text-xs text-muted-foreground">Clique para adicionar {open ? "abaixo do bloco aberto" : "no fim"}, ou arraste para a prévia</p>
           <div className="flex flex-wrap gap-1.5">
-            {BLOCK_TYPES.map((type) => (
+            {BLOCK_TYPES.map((type) => {
+              const locked = hasInteractive && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type);
+              return (
               <button
                 key={type}
                 type="button"
-                draggable
+                disabled={locked}
+                title={locked ? "Esta etapa já tem um bloco interativo. Para usar outro, apague o atual ou crie outra etapa." : "Clique para adicionar ou arraste para a prévia"}
+                draggable={!locked}
                 onDragStart={(e) => {
                   e.dataTransfer.setData(DRAG_NEW, type);
                   e.dataTransfer.effectAllowed = "copy";
                 }}
                 onClick={() => add(type)}
-                title="Clique para adicionar ou arraste para a prévia"
-                className="cursor-grab rounded-md border border-dashed px-2.5 py-1.5 text-xs hover:bg-muted active:cursor-grabbing"
+                className="cursor-grab rounded-md border border-dashed px-2.5 py-1.5 text-xs hover:bg-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
               >
                 + {BLOCK_LABELS[type]}
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

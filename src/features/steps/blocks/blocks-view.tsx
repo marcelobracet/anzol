@@ -8,13 +8,16 @@ import { VoiceNoteView } from "@/features/media/voice-note/voice-note-view";
 import { QuizButton, StickyCta } from "@/features/runtime/components/quiz-button";
 import { InlineText, RichText } from "@/features/runtime/components/rich-text";
 import { FONT_VARS } from "@/features/runtime/fonts";
+import { canAdvance } from "@/features/runtime/engine";
 import { t } from "@/features/runtime/i18n";
 import { interpolate, type InterpolationContext } from "@/features/runtime/interpolate";
+import { optionsOf, titleOf } from "../interactive";
+import { OptionsBlockView } from "./options-block-view";
 import type { StepViewProps } from "../step-view-props";
 import { pickCard } from "./pick-card";
 import { isVisible, matchesAnswer, maxDelay, showsAutoButton } from "./rules";
 import { IDLE_FLOW, StepFlowContext, useStepFlow, type StepFlow } from "./step-flow";
-import type { Block, BlockIcon, BlocksStep } from "./schema";
+import { INTERACTIVE_BLOCK_TYPES, type Block, type BlockIcon, type BlocksStep } from "./schema";
 import {
   animationClass,
   blockBoxCss,
@@ -72,8 +75,9 @@ function Card({ icon, title, body, ctx, look }: { icon: BlockIcon; title: string
 }
 
 function optionOrder(block: Extract<Block, { type: "answerCard" }>, ctx: InterpolationContext): string[] {
-  const question = ctx.steps.find((s) => s.id === block.questionId);
-  return question?.type === "question" ? question.options.map((o) => o.id) : [];
+  const step = ctx.steps.find((s) => s.id === block.questionId);
+  const question = step && optionsOf(step);
+  return question ? question.options.map((o) => o.id) : [];
 }
 
 type MediaBlock = Extract<Block, { type: "media" }>;
@@ -175,6 +179,9 @@ function ButtonView({ block, ctx, look, locale, handlers }: { block: ButtonBlock
 
 type BlockViewProps = {
   block: Block;
+  stepId?: string; // etapa dona do bloco: a resposta das opções é dela
+  dispatch?: StepViewProps["dispatch"];
+  groupLabel?: string;
   ctx: InterpolationContext;
   cloudName?: string;
   priority?: boolean;
@@ -183,7 +190,7 @@ type BlockViewProps = {
   buttons?: ButtonHandlers;
 };
 
-export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons }: BlockViewProps) {
+export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel }: BlockViewProps) {
   const look = resolveStyle(blockStyles, block);
   switch (block.type) {
     case "title": {
@@ -244,6 +251,8 @@ export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale
       return <BadgeView block={block} ctx={ctx} cloudName={cloudName} look={look} />;
     case "button":
       return <ButtonView block={block} ctx={ctx} look={look} locale={locale} handlers={buttons} />;
+    case "options":
+      return <OptionsBlockView block={block} stepId={stepId ?? ""} ctx={ctx} dispatch={dispatch} cloudName={cloudName} look={look} label={groupLabel} />;
   }
 }
 
@@ -295,7 +304,12 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   const footer = visible.filter((b) => isFooterBlock(b, blockStyles));
   const inline = visible.filter((b) => !isFixedBlock(b) && !isFooterBlock(b, blockStyles));
   const autoButton = !isLast && showsAutoButton(step.blocks, ctx.answers);
-  const current = flow ?? IDLE_FLOW;
+  // Interativo ainda escondido pelo tempo não libera o avanço.
+  const interactive = step.blocks.find((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type));
+  const waiting = interactive !== undefined && !visible.includes(interactive);
+  const registered = flow ?? IDLE_FLOW;
+  // A regra de avanço da engine vale já no HTML do servidor; o interativo acrescenta o que só ele sabe (ex.: data).
+  const current = waiting ? { ready: false, busy: false } : { ...registered, ready: registered.ready && canAdvance(step, ctx.answers) };
 
   const advance = () => {
     if (current.busy || !current.ready) return;
@@ -327,7 +341,19 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
     <StepFlowContext.Provider value={flowApi}>
       <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={FONT_VARS}>
         {inline.filter(shown).map((block, i) => (
-          <BlockView key={block.id} block={block} ctx={ctx} cloudName={cloudName} priority={isFirst && i < 2} blockStyles={blockStyles} locale={locale} buttons={buttons} />
+          <BlockView
+            key={block.id}
+            block={block}
+            ctx={ctx}
+            cloudName={cloudName}
+            priority={isFirst && i < 2}
+            blockStyles={blockStyles}
+            locale={locale}
+            buttons={buttons}
+            stepId={step.id}
+            dispatch={dispatch}
+            groupLabel={titleOf(step) ?? step.name}
+          />
         ))}
         <FixedLayer blocks={visible.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
       </div>

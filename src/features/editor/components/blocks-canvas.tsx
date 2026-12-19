@@ -9,8 +9,9 @@ import { BlockView, isFixedBlock } from "@/features/steps/blocks/blocks-view";
 import { DRAG_MOVE, DRAG_NEW, insertBlock, moveBlockTo } from "@/features/steps/blocks/ops";
 import { hasRules } from "@/features/steps/blocks/rules";
 import type { BlockStyles } from "@/features/steps/blocks/style";
-import type { Block, BlocksStep, BlockType } from "@/features/steps/blocks/schema";
+import { INTERACTIVE_BLOCK_TYPES, type Block, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
 import { newBlock } from "@/features/steps/blocks/templates";
+import { optionsOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import { FixedImage } from "./fixed-image";
 
@@ -38,10 +39,17 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
   const [sim, setSim] = useState<Record<string, string>>({});
   const answers = Object.fromEntries(Object.entries(sim).filter(([, optionId]) => optionId).map(([stepId, optionId]) => [stepId, [optionId]]));
   const ctx = { steps, answers };
-  const simulated = steps.filter(
-    (s): s is Extract<Step, { type: "question" }> =>
-      s.type === "question" && blocks.some((b) => ("variants" in b && b.variants?.some((v) => v.stepId === s.id)) || (b.type === "answerCard" && b.questionId === s.id)),
-  );
+  const uses = (stepId: string) =>
+    blocks.some(
+      (b) =>
+        ("variants" in b && b.variants?.some((v) => v.stepId === stepId)) ||
+        (b.type === "answerCard" && b.questionId === stepId) ||
+        (b.rules && "when" in b.rules && b.rules.when?.stepId === stepId),
+    );
+  const simulated = steps.flatMap((s) => {
+    const q = optionsOf(s);
+    return q && s.id !== step.id && uses(s.id) ? [{ id: s.id, name: s.name, options: q.options }] : [];
+  });
   const updateBlock = (next: Block) => onChange({ ...step, blocks: blocks.map((b) => (b.id === next.id ? next : b)) });
 
   // Soltar em cima de um bloco também vale: metade de cima entra antes dele, metade de baixo depois.
@@ -55,6 +63,8 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
     setOver(null);
     const type = e.dataTransfer.getData(DRAG_NEW) as BlockType;
     const moveId = e.dataTransfer.getData(DRAG_MOVE);
+    // Só um interativo por etapa: soltar um segundo não faz nada.
+    if (type && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type) && blocks.some((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type))) return;
     if (type) {
       const block = newBlock(type);
       onChange({ ...step, blocks: insertBlock(blocks, index, block) });
@@ -184,7 +194,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
                   📌 Imagem fixa: arraste direto na tela
                 </div>
               ) : (
-                <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} />
+                <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} stepId={step.id} />
               )}
             </div>
           </div>,

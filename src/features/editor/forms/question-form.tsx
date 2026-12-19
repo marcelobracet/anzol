@@ -29,8 +29,6 @@ const OPTION_COLS = "grid grid-cols-[2.75rem_minmax(0,1fr)_3.75rem] gap-1.5";
 
 export function QuestionForm({ step, onChange, issues, cloudName }: StepFormProps<QuestionStep>) {
   const set = (patch: Partial<QuestionStep>) => onChange({ ...step, ...patch });
-  const { selection } = step;
-
   return (
     <div className="grid gap-4">
       <Section title="Conteúdo">
@@ -47,6 +45,32 @@ export function QuestionForm({ step, onChange, issues, cloudName }: StepFormProp
         </div>
       </Section>
 
+      <AnswersSection value={step} set={set} issues={issues} cloudName={cloudName} withCtaLabel />
+    </div>
+  );
+}
+
+// Campos das opções, iguais na Pergunta e no bloco Opções. No bloco, o texto do botão mora no bloco Botão.
+type Answers = Pick<QuestionStep, "optionStyle" | "layout" | "date" | "options"> & {
+  selection: { mode: "single"; autoAdvance: boolean } | { mode: "multi"; min: number; max?: number; ctaLabel?: string };
+};
+
+export function AnswersSection<T extends Answers>({
+  value: step,
+  set: rawSet,
+  issues,
+  cloudName,
+  withCtaLabel = false,
+}: {
+  value: T;
+  set: (patch: Partial<T>) => void;
+  issues?: StepFormProps["issues"];
+  cloudName?: string;
+  withCtaLabel?: boolean;
+}) {
+  const set = (patch: Partial<Answers>) => rawSet(patch as Partial<T>);
+  const { selection } = step;
+  return (
       <Section title="Respostas">
         <SegmentedField
           label="Tipo de resposta"
@@ -54,7 +78,7 @@ export function QuestionForm({ step, onChange, issues, cloudName }: StepFormProp
           options={MODES}
           onChange={(mode) => {
             if (mode === selection.mode) return;
-            set({ selection: mode === "single" ? { mode, autoAdvance: true } : { mode, min: 1, ctaLabel: "Continuar" } });
+            set({ selection: mode === "single" ? { mode, autoAdvance: true } : withCtaLabel ? { mode, min: 1, ctaLabel: "Continuar" } : { mode, min: 1 } });
           }}
         />
         {selection.mode === "single" ? (
@@ -64,15 +88,17 @@ export function QuestionForm({ step, onChange, issues, cloudName }: StepFormProp
             onChange={(autoAdvance) => set({ selection: { ...selection, autoAdvance } })}
           />
         ) : (
-          <div className="grid grid-cols-[1fr_1fr_2fr] gap-3">
+          <div className={`grid gap-3 ${withCtaLabel ? "grid-cols-[1fr_1fr_2fr]" : "grid-cols-2"}`}>
             <NumberField label="Mínimo" min={1} value={selection.min} onChange={(min) => set({ selection: { ...selection, min: min ?? 1 } })} />
             <NumberField label="Máximo" min={1} value={selection.max} onChange={(max) => set({ selection: { ...selection, max } })} />
-            <TextField
-              label="Texto do botão"
-              value={selection.ctaLabel}
-              onChange={(ctaLabel) => set({ selection: { ...selection, ctaLabel } })}
-              error={errorAt(issues, "selection", "ctaLabel")}
-            />
+            {withCtaLabel && (
+              <TextField
+                label="Texto do botão"
+                value={selection.ctaLabel}
+                onChange={(ctaLabel) => set({ selection: { ...selection, ctaLabel } })}
+                error={errorAt(issues, "selection", "ctaLabel")}
+              />
+            )}
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -120,7 +146,6 @@ export function QuestionForm({ step, onChange, issues, cloudName }: StepFormProp
           )}
         />
       </Section>
-    </div>
   );
 }
 

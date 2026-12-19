@@ -1,10 +1,19 @@
-import { optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
+import { interactiveOf, optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
 import type { QuizDocument } from "./schema";
 
 export type PublishIssue = { code: string; stepId?: string; message: string };
 
 // Steps que encerram o quiz: resultado (simples ou em blocos), VSL ou timer (cujo botão leva ao checkout).
 const FINAL_STEP_TYPES = new Set(["result", "blocks", "vsl", "offerTimer"]);
+
+// Blocos encerra sem interativo (como hoje), com resultado, vídeo ou contador, ou com botão de checkout.
+// Com opções, formulário ou carregamento e sem checkout, a pessoa ficaria parada.
+function endsQuiz(step: QuizDocument["steps"][number]): boolean {
+  if (step.type !== "blocks") return FINAL_STEP_TYPES.has(step.type);
+  const kind = interactiveOf(step)?.kind;
+  if (!kind || kind === "result" || kind === "video" || kind === "timer") return true;
+  return step.blocks.some((b) => b.type === "button" && b.action.type === "checkout");
+}
 
 // Marcações do playbook no nome da etapa (docs/mcp-contrato.md): etapa copiada de outro funil
 // só publica depois que alguém troca o conteúdo e tira a marcação.
@@ -97,7 +106,7 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
   }
 
   const last = visible[visible.length - 1];
-  if (!FINAL_STEP_TYPES.has(last.type)) {
+  if (!endsQuiz(last)) {
     issues.push({
       code: "invalid-final-step",
       stepId: last.id,

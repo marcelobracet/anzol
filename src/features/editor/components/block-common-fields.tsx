@@ -3,10 +3,10 @@
 import { useState } from "react";
 import type { Block } from "@/features/steps/blocks/schema";
 import { BLOCK_ANIMATIONS, BLOCK_SHADOWS, type BlockRules, type BlockStyle } from "@/features/steps/blocks/style";
-import type { Step } from "@/features/steps/schema";
 import { CheckboxField, NumberField, OptionalColorField, Section, SegmentedField, SelectField } from "./fields";
 
-type QuestionStep = Extract<Step, { type: "question" }>;
+// Pergunta que pode servir de regra: etapa antiga ou de blocos com Opções.
+export type RuleQuestion = { id: string; name: string; options: { id: string; label: string }[] };
 
 // Remove chaves vazias para o documento não carregar estilo à toa.
 const clean = <T extends object>(value: T): T | undefined => {
@@ -132,7 +132,7 @@ type RulesProps = {
   rules: BlockRules | undefined;
   onChange: (rules: BlockRules | undefined) => void;
   // Só perguntas anteriores à etapa.
-  questions: QuestionStep[];
+  questions: RuleQuestion[];
   // Bloco interativo não some por resposta.
   allowAnswerRule: boolean;
 };

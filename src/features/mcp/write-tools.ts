@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { convertToBlocks } from "@/features/steps/blocks/convert";
 import {
   ADDABLE_STEP_TYPES,
   addStep,
@@ -365,6 +366,23 @@ export const WRITE_TOOLS = {
         const at = args.para_antes_de ? rest.findIndex((s) => s.id === args.para_antes_de) : rest.length;
         return { ...doc, steps: [...rest.slice(0, at), step, ...rest.slice(at)] };
       }, `Mover etapa ${args.stepId}`);
+    },
+  }),
+
+  converter_em_blocos: tool({
+    description:
+      "Converte uma etapa em Blocos, com o mesmo stepId e os mesmos ids de opções (Funil e Respostas continuam contando junto). Hoje converte Pergunta; etapa de Blocos volta igual.",
+    input: { quizId, revisao, proposta_id: propostaId, stepId },
+    async run(args, ctx) {
+      let notes: string[] = [];
+      const result = await edit(ctx, args, (doc) => {
+        const step = doc.steps[indexOrThrow(doc, args.stepId)];
+        const converted = convertToBlocks(step);
+        if (!converted) throw new McpToolError("nao_suportado", `Etapa do tipo ${step.type} ainda não tem conversão para Blocos.`);
+        notes = converted.notes;
+        return replaceStep(doc, converted.step);
+      }, `Converter etapa ${args.stepId} em Blocos`);
+      return { ...result, avisos: [...notes, ...result.avisos] };
     },
   }),
 

@@ -1,3 +1,4 @@
+import type { Block, BlocksStep } from "./blocks/schema";
 import type { LeadFormCore } from "./lead-form/schema";
 import type { LoadingCore } from "./loading/schema";
 import type { OfferTimerCore } from "./offer-timer/schema";
@@ -16,12 +17,42 @@ export type Interactive =
   | { kind: "timer"; core: OfferTimerCore }
   | { kind: "result"; core: ResultCore };
 
+// Texto do botão principal da etapa de blocos: o primeiro Botão que avança, o automático ou "Continuar".
+export function mainButtonLabel(step: BlocksStep): string {
+  const button = step.blocks.find((b): b is Extract<Block, { type: "button" }> => b.type === "button" && b.action.type === "advance");
+  return button?.label ?? step.ctaLabel ?? "Continuar";
+}
+
+// O bloco interativo da etapa de blocos (no máximo um).
+export function interactiveBlockOf(step: BlocksStep) {
+  return step.blocks.find((b): b is Extract<Block, { type: "options" }> => b.type === "options");
+}
+
+function blocksInteractive(step: BlocksStep): Interactive | undefined {
+  const block = interactiveBlockOf(step);
+  if (!block) return undefined;
+  // O bloco não guarda o texto do botão: quem lê o Core recebe o do Botão principal.
+  const { prompt, footnote, optionStyle, selection, layout, date, options } = block;
+  const core: QuestionCore = {
+    prompt,
+    footnote,
+    optionStyle,
+    layout,
+    date,
+    options,
+    selection: selection.mode === "multi" ? { ...selection, ctaLabel: mainButtonLabel(step) } : selection,
+  };
+  return { kind: "options", core };
+}
+
 /**
  * Devolve o núcleo interativo da etapa, ou `undefined` se ela não tem.
- * Hoje só as etapas antigas têm; a etapa de blocos passará a devolver o do seu bloco interativo.
+ * Nas etapas antigas é a própria etapa; na de blocos, o bloco interativo.
  */
 export function interactiveOf(step: Step): Interactive | undefined {
   switch (step.type) {
+    case "blocks":
+      return blocksInteractive(step);
     case "question":
       return { kind: "options", core: step };
     case "leadForm":
@@ -51,3 +82,25 @@ export const timerOf = (step: Step): OfferTimerCore | undefined => {
   const i = interactiveOf(step);
   return i?.kind === "timer" ? i.core : undefined;
 };
+
+const stripMarks = (text: string) => text.replace(/==|\*\*/g, "").trim();
+
+/**
+ * Título da etapa para relatórios e listas. Em Blocos, o primeiro bloco Título, sem marcas de formatação.
+ * Sem título, `undefined`: quem chama usa o nome interno.
+ */
+export function titleOf(step: Step): string | undefined {
+  if (step.type === "blocks") {
+    const title = step.blocks.find((b) => b.type === "title");
+    return title?.type === "title" ? stripMarks(title.text) || undefined : undefined;
+  }
+  return "title" in step && typeof step.title === "string" && step.title ? step.title : undefined;
+}
+
+// Tipo que vai ao GA4 em step_type: a etapa convertida manda o tipo equivalente, para os relatórios por tipo não quebrarem.
+const GA_KIND: Record<Interactive["kind"], string> = { options: "question", leadForm: "leadForm", loading: "loading", video: "vsl", timer: "offerTimer", result: "result" };
+export function gaStepType(step: Step): string {
+  if (step.type !== "blocks") return step.type;
+  const interactive = interactiveOf(step);
+  return interactive ? GA_KIND[interactive.kind] : "blocks";
+}
