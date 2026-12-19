@@ -75,8 +75,15 @@ export const PaddingSides = sidesOf(PADDING_RANGE.min, PADDING_RANGE.max);
 export type Sides = Partial<Record<Side, number>>;
 export const BLOCK_ANIMATIONS = ["none", "appear", "pulse", "glow", "shake", "bounce"] as const;
 
-// Posição de um bloco: a da imagem ("fluxo" e "fixa") mais "rodape", preso embaixo como o botão de hoje.
-export const BlockPosition = z.discriminatedUnion("mode", [...ImagePosition.options, z.object({ mode: z.literal("rodape") })]);
+// Posição de um bloco na etapa: a da imagem ("fluxo" e "fixa"), "rodape" (preso embaixo como o botão de hoje),
+// "inicio" (antes dos outros, no topo da etapa) e "fim" (empurrado para o fim da etapa, sem grudar na tela).
+export const BlockPosition = z.discriminatedUnion("mode", [
+  ...ImagePosition.options,
+  z.object({ mode: z.literal("rodape") }),
+  z.object({ mode: z.literal("inicio") }),
+  z.object({ mode: z.literal("fim") }),
+]);
+export const BLOCK_ALIGNS = ["stretch", "start", "center", "end"] as const;
 export type BlockPosition = z.infer<typeof BlockPosition>;
 
 // TextStyle é um subconjunto: o estilo de título e texto que já existe continua válido.
@@ -94,6 +101,8 @@ export const BlockStyle = TextStyle.extend({
   border: z.object({ width: z.number().int().min(0).max(8), color: StyleColor }).optional(),
   shadow: z.enum(BLOCK_SHADOWS).optional(),
   position: BlockPosition.optional(),
+  // Onde a caixa do bloco fica na linha. Sem largura, fora de "stretch" o bloco encolhe até o conteúdo.
+  alignSelf: z.enum(BLOCK_ALIGNS).optional(),
   animation: z.enum(BLOCK_ANIMATIONS).optional(),
 });
 export type BlockStyle = z.infer<typeof BlockStyle>;
@@ -332,7 +341,12 @@ export function blockBoxCss(style: BlockStyle | undefined, themeBackground = "tr
   const css: CSSProperties = {};
   const background = colorCss(style.background, themeBackground);
   if (background !== undefined) css.background = background;
-  if (style.width !== undefined) {
+  if (style.alignSelf) {
+    const a = style.alignSelf;
+    css.width = style.width !== undefined ? `${style.width}%` : a === "stretch" ? "100%" : "fit-content";
+    css.marginLeft = a === "start" || a === "stretch" ? 0 : "auto";
+    css.marginRight = a === "end" || a === "stretch" ? 0 : "auto";
+  } else if (style.width !== undefined) {
     css.width = `${style.width}%`;
     const align = style.align ?? "center";
     css.marginLeft = align === "left" ? 0 : "auto";

@@ -26,7 +26,7 @@ type Props = {
 function optionCss(look: BlockStyle | undefined, selected: boolean): CSSProperties | undefined {
   if (!look) return undefined;
   const background = selected && look.pressedBackground && look.pressedBackground !== "tema" ? look.pressedBackground : look.background;
-  const box = blockBoxCss({ ...look, background, width: undefined, position: undefined });
+  const box = blockBoxCss({ ...look, background, width: undefined, alignSelf: undefined, position: undefined });
   const text = textStyleCss({ ...look, spaceAbove: undefined, spaceBelow: undefined });
   return box || text ? { ...box, ...text } : undefined;
 }

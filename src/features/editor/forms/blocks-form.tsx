@@ -12,8 +12,9 @@ import { videoAsStep } from "@/features/steps/blocks/video-block-view";
 import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
 import type { BlockStyle } from "@/features/steps/blocks/style";
-import { BoxStyleFields, RulesFields } from "../components/block-common-fields";
+import { BoxStyleFields, PlacementFields, RulesFields } from "../components/block-common-fields";
 import { SpacingFields } from "../components/spacing-fields";
+import { BlockTypeIcon } from "../components/block-icons";
 import { CheckboxField, ItemList, NumberField, SegmentedField, SelectField, SortableItem, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { VoiceNoteField } from "../components/voice-note-field";
@@ -590,7 +591,7 @@ function BlockEditor(props: FieldsProps) {
       {(tab === "content" || (tab === "style" && !hasStyle)) && <BlockFields {...props} />}
       {tab === "style" && hasStyle && (
         <>
-          {block.type === "media" && <ImageStyleFields block={block} onChange={update} />}
+          {block.type === "media" ? <ImageStyleFields block={block} onChange={update} /> : <PlacementFields style={style} onChange={setStyle} />}
           <TextStyleFields style={style} onChange={(next) => setStyle(next as BlockStyle | undefined)} />
           <SpacingFields key={block.id} style={style} onChange={setStyle} />
           <BoxStyleFields block={block} style={style} onChange={setStyle} onApplyToAll={onApplyToAll && style ? () => onApplyToAll(block.type, style) : undefined} />
@@ -694,6 +695,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                           onClick={() => setOpen(expanded ? null : block.id)}
                           className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-muted"
                         >
+                          <BlockTypeIcon type={block.type} className="size-3.5 shrink-0 text-muted-foreground" />
                           <span className="shrink-0 text-xs font-semibold text-muted-foreground">{BLOCK_LABELS[block.type]}</span>
                           <span className="truncate text-sm">{summary(block)}</span>
                           <ChevronDown className={`ml-auto size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden />
@@ -744,7 +746,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
       {total < MAX_BLOCKS && (
         <div className="grid gap-1.5">
           <p className="text-xs text-muted-foreground">Clique para adicionar {open ? "abaixo do bloco aberto" : "no fim"}, ou arraste para a prévia</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {BLOCK_TYPES.map((type) => {
               const noOffer = needsOffer(type) && offers.length === 0;
               const locked = (hasInteractive && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type)) || noOffer;
@@ -760,9 +762,10 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                   e.dataTransfer.effectAllowed = "copy";
                 }}
                 onClick={() => add(type)}
-                className="cursor-grab rounded-md border border-dashed px-2.5 py-1.5 text-xs hover:bg-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex cursor-grab flex-col items-center gap-1 rounded-md border border-dashed px-1.5 py-2 text-center text-[11px] leading-tight hover:bg-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
               >
-                + {BLOCK_LABELS[type]}
+                <BlockTypeIcon type={type} className="size-5 text-muted-foreground" />
+                {BLOCK_LABELS[type]}
               </button>
               );
             })}

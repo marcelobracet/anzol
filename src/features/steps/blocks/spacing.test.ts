@@ -58,3 +58,19 @@ describe("margem e espaço interno por lado", () => {
     expect(BlocksStep.safeParse({ ...base, gap: 80 }).success).toBe(false);
   });
 });
+
+describe("posição na etapa e na linha", () => {
+  it("aceita começo, fim e alinhamento na linha", () => {
+    const ok = (style: object) => Block.safeParse({ id: "b1abc", type: "button", action: { type: "advance" }, style }).success;
+    expect(ok({ position: { mode: "inicio" } })).toBe(true);
+    expect(ok({ position: { mode: "fim" } })).toBe(true);
+    expect(ok({ alignSelf: "end" })).toBe(true);
+    expect(ok({ alignSelf: "meio" })).toBe(false);
+  });
+
+  it("alinhar na linha encolhe até o conteúdo; com largura, usa a largura", () => {
+    expect(blockBoxCss({ alignSelf: "end" })).toEqual({ width: "fit-content", marginLeft: "auto", marginRight: 0 });
+    expect(blockBoxCss({ alignSelf: "start", width: 50 })).toEqual({ width: "50%", marginLeft: 0, marginRight: "auto" });
+    expect(blockBoxCss({ alignSelf: "stretch" })).toEqual({ width: "100%", marginLeft: 0, marginRight: 0 });
+  });
+});

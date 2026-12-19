@@ -73,7 +73,7 @@ export default function LeadFormBlockView({ block, stepId, ctx, dispatch, runtim
 
   // Estilo vale para cada campo.
   const legacy = legacySpace(look);
-  const fieldCss = look ? { ...blockBoxCss({ ...look, width: undefined, position: undefined }), ...textStyleCss({ ...look, spaceAbove: undefined, spaceBelow: undefined }) } : undefined;
+  const fieldCss = look ? { ...blockBoxCss({ ...look, width: undefined, alignSelf: undefined, position: undefined }), ...textStyleCss({ ...look, spaceAbove: undefined, spaceBelow: undefined }) } : undefined;
   return (
     <form
       noValidate

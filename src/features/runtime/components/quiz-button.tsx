@@ -11,9 +11,10 @@ export function QuizButton({ className = "", ...props }: ButtonHTMLAttributes<HT
 }
 
 // CTA preso ao rodapé no mobile, onde o polegar alcança.
-export function StickyCta(props: ButtonHTMLAttributes<HTMLButtonElement>) {
+// `pushed`: outro grupo já empurrou o conteúdo para baixo, então este só gruda (sem margem automática).
+export function StickyCta({ pushed, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { pushed?: boolean }) {
   return (
-    <div className="sticky bottom-0 -mx-4 mt-auto bg-gradient-to-t from-[var(--q-bg)] via-[var(--q-bg)] to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className={`sticky bottom-0 -mx-4 ${pushed ? "" : "mt-auto "}bg-gradient-to-t from-[var(--q-bg)] via-[var(--q-bg)] to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]`}>
       <QuizButton {...props} />
     </div>
   );
