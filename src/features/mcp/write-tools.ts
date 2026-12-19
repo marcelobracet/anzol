@@ -2,7 +2,7 @@ import { z } from "zod";
 import { convertToBlocks } from "@/features/steps/blocks/convert";
 import {
   ADDABLE_STEP_TYPES,
-  addStep,
+  addBlocksStep,
   duplicateStep,
   removeStep,
   replaceStep,
@@ -21,7 +21,7 @@ import type { SaveMeta } from "@/features/propostas/types";
 import { validateForPublish } from "@/features/quiz/document/publish-rules";
 import { createEmptyDocument, parseDocument, QuizDocument, type Offer } from "@/features/quiz/document/schema";
 import type { QuizRecord, Result } from "@/features/quiz/types";
-import type { Step } from "@/features/steps/schema";
+import { Step } from "@/features/steps/schema";
 import { newId } from "@/features/steps/shared/primitives";
 import { McpToolError, notFound } from "./errors";
 import type { McpQuizFlagRepository } from "./repository";
@@ -322,7 +322,7 @@ export const WRITE_TOOLS = {
 
   adicionar_etapa: tool({
     description:
-      "Adiciona uma etapa: por tipo (nasce com o conteúdo padrão) ou inteira (formato de ver_etapa). Sem depois_de, vai para o fim.",
+      "Adiciona uma etapa: por tipo (nasce em blocos, com o conteúdo padrão do tipo) ou inteira (formato de ver_etapa; tipo antigo é convertido em blocos com o mesmo id). Sem depois_de, vai para o fim.",
     input: {
       quizId,
       revisao,
@@ -337,12 +337,15 @@ export const WRITE_TOOLS = {
       const result = await edit(ctx, args, (doc) => {
         if (args.depois_de) indexOrThrow(doc, args.depois_de);
         if (args.tipo) {
-          const r = addStep(doc, args.tipo, args.depois_de);
+          const r = addBlocksStep(doc, args.tipo, args.depois_de);
           if (!r) throw new McpToolError("nao_suportado", "Esse tipo de etapa precisa de uma oferta. Crie com salvar_oferta antes.");
           added = r.id;
           return r.doc;
         }
-        const step = { hidden: false, ...args.etapa, id: typeof args.etapa?.id === "string" ? args.etapa.id : newId() } as unknown as Step;
+        const raw = { hidden: false, ...args.etapa, id: typeof args.etapa?.id === "string" ? args.etapa.id : newId() } as unknown as Step;
+        // Tudo em blocos: etapa de tipo antigo entra convertida (mesmo id). Se não passar no schema, o erro sai igual ao de antes.
+        const parsed = Step.safeParse(raw);
+        const step = parsed.success ? (convertToBlocks(parsed.data)?.step ?? raw) : raw;
         added = step.id;
         const index = args.depois_de ? doc.steps.findIndex((s) => s.id === args.depois_de) + 1 : doc.steps.length;
         return { ...doc, steps: [...doc.steps.slice(0, index), step, ...doc.steps.slice(index)] };

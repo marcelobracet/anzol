@@ -9,11 +9,12 @@ import {
   PanelRightOpen,
   ShoppingCart,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import type { Step } from "@/features/steps/schema";
 import {
   addBlocksStep,
+  convertAllToBlocks,
   applyStyleToAll,
   countBlocks,
   duplicateStep,
@@ -76,7 +77,12 @@ export function QuizEditor({
   cloudName,
   bunnyHost,
 }: Props) {
-  const [doc, setDoc] = useState(quiz.draftDocument);
+  // Tudo em blocos: etapa de tipo antigo vira blocos ao abrir (mesmo id). O que está no ar só muda ao publicar.
+  const [opened] = useState(() => convertAllToBlocks(quiz.draftDocument));
+  const [doc, setDoc] = useState(opened.doc);
+  const [conversion, setConversion] = useState(() =>
+    opened.converted ? { before: quiz.draftDocument, count: opened.converted, notes: opened.notes } : null,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(
     doc.steps[0]?.id ?? null,
   );
@@ -97,6 +103,13 @@ export function QuizEditor({
     return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
   const autosave = useAutosave(quiz.id, quiz.draftRevision);
+  // Grava a conversão uma vez, como qualquer edição (entra no histórico do rascunho).
+  const conversionSaved = useRef(false);
+  useEffect(() => {
+    if (conversionSaved.current || !opened.converted) return;
+    conversionSaved.current = true;
+    if (Object.keys(issuesByStep(opened.doc)).length === 0) autosave.schedule(opened.doc);
+  }, [opened, autosave]);
 
   const issues = useMemo(() => issuesByStep(doc), [doc]);
   const valid = Object.keys(issues).length === 0;
@@ -171,6 +184,32 @@ export function QuizEditor({
           onOpenPanel={openPanel}
         />
       </div>
+
+      {conversion && (
+        <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-primary/5 px-4 py-2 text-xs">
+          <span>
+            {conversion.count === 1 ? "1 etapa foi convertida" : `${conversion.count} etapas foram convertidas`} em blocos. O Funil e as Respostas continuam contando
+            junto, e o que está no ar só muda quando você publicar.
+          </span>
+          {conversion.notes.length > 0 && <span className="text-muted-foreground">{conversion.notes.join(" · ")}</span>}
+          <span className="ml-auto flex gap-2">
+            <button
+              type="button"
+              className="rounded-md border px-2.5 py-1 font-medium hover:bg-muted"
+              onClick={() => {
+                update(conversion.before);
+                setResetKey((k) => k + 1);
+                setConversion(null);
+              }}
+            >
+              Desfazer
+            </button>
+            <button type="button" className="rounded-md px-2.5 py-1 text-muted-foreground hover:bg-muted" onClick={() => setConversion(null)}>
+              Fechar
+            </button>
+          </span>
+        </div>
+      )}
 
       <div className="relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[clamp(220px,18vw,280px)_minmax(0,1fr)] 2xl:grid-cols-[clamp(220px,18vw,280px)_minmax(0,1fr)_clamp(300px,24vw,400px)]">
         <aside

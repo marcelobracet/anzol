@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, type ComponentType } from "react";
-import { canConvert, convertToBlocks } from "@/features/steps/blocks/convert";
+import type { ComponentType } from "react";
 import type { Step, StepType } from "@/features/steps/schema";
 import { NumberField, OptionalColorField, SegmentedField, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
@@ -61,7 +60,6 @@ export function StepForm(props: StepFormProps) {
         value={step.section}
         onChange={(section) => onChange({ ...step, section: section.trim() ? section : undefined })}
       />
-      <ConvertToBlocks step={step} onChange={onChange} />
       <Form {...props} />
       {step.type !== "vsl" && <StepBackgroundForm {...props} />}
     </div>
@@ -134,43 +132,3 @@ function ReviewField({ step, onChange }: Pick<StepFormProps, "step" | "onChange"
   );
 }
 
-// "Converter em Blocos": mesma etapa (mesmo id e ids das opções), montada com blocos. Mostra os avisos antes
-// e oferece Desfazer enquanto a etapa estiver aberta.
-function ConvertToBlocks({ step, onChange }: Pick<StepFormProps, "step" | "onChange">) {
-  const [before, setBefore] = useState<{ id: string; step: Step } | null>(null);
-  if (before && before.id === step.id && step.type === "blocks") {
-    return (
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed p-2.5 text-xs">
-        <span>Etapa convertida em blocos. O histórico continua contando junto.</span>
-        <button
-          type="button"
-          className="rounded-md border px-2.5 py-1 font-medium hover:bg-muted"
-          onClick={() => {
-            onChange(before.step);
-            setBefore(null);
-          }}
-        >
-          Desfazer
-        </button>
-      </div>
-    );
-  }
-  if (!canConvert(step)) return null;
-  const convert = () => {
-    const result = convertToBlocks(step);
-    if (!result) return;
-    const message = [
-      "Converter esta etapa em Blocos? Ela continua a mesma no Funil e nas Respostas.",
-      "O espaço entre os elementos passa a ser o padrão dos blocos.",
-      ...result.notes,
-    ].join("\n\n");
-    if (!window.confirm(message)) return;
-    setBefore({ id: step.id, step });
-    onChange(result.step);
-  };
-  return (
-    <button type="button" onClick={convert} className="justify-self-start rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-muted">
-      Converter em Blocos
-    </button>
-  );
-}

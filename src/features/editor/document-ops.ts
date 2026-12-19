@@ -133,6 +133,24 @@ export function addStep(doc: QuizDocument, type: AddableStepType, afterId?: stri
 }
 
 /**
+ * Tudo em blocos: converte cada etapa de tipo antigo (mesmo id e ids das opções). Pura.
+ * `converted` conta as etapas que mudaram; `notes` junta os avisos de formatação de cada uma.
+ */
+export function convertAllToBlocks(doc: QuizDocument): { doc: QuizDocument; converted: number; notes: string[] } {
+  let converted = 0;
+  const notes: string[] = [];
+  const steps = doc.steps.map((s) => {
+    if (s.type === "blocks") return s;
+    const result = convertToBlocks(s);
+    if (!result) return s;
+    converted += 1;
+    notes.push(...result.notes.map((n) => `${s.name}: ${n}`));
+    return result.step;
+  });
+  return { doc: converted ? { ...doc, steps } : doc, converted, notes };
+}
+
+/**
  * Menu "Nova etapa" do Studio: tudo nasce em blocos. O tipo escolhido é só o ponto de partida
  * (Pergunta vira Título + Opções, etc.). O MCP continua criando pelo tipo, como hoje.
  */
