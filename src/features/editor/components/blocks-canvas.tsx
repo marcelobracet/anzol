@@ -33,6 +33,9 @@ type Props = {
 
 const PLACE_LABELS: Record<Exclude<Placement, "fluxo">, string> = { inicio: "No começo", fim: "No fim", rodape: "Presa embaixo" };
 
+// Igual ao grupo principal da página (blocks-view): centro divide o espaço livre em cima e embaixo; base empurra para baixo.
+const ALIGN_CLASS: Record<NonNullable<BlocksStep["verticalAlign"]>, string> = { top: "", center: "my-auto", bottom: "mt-auto" };
+
 const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_NEW) || e.dataTransfer.types.includes(DRAG_MOVE);
 
 // Montagem da etapa de blocos direto na prévia: solta blocos da biblioteca nos vãos e arrasta para reordenar.
@@ -63,6 +66,8 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
   const lastButton = timerOffer || kind === "leadForm";
   const advanceHidden = kind === "loading" ? "Com Carregamento a etapa avança sozinha" : isLast && !lastButton ? "Na última etapa não há para onde avançar" : undefined;
   const autoButton = (!isLast || lastButton) && showsAutoButton(blocks, answers);
+  const ending = blocks.filter((b) => placementOf(b, blockStyles) === "fim");
+  const footer = blocks.filter((b) => placementOf(b, blockStyles) === "rodape");
   // Clique numas colunas escolhe o bloco de dentro que está embaixo do ponteiro (o conteúdo não recebe clique).
   const pick = (block: Block, e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
     if (block.type !== "columns") return onActiveBlock(block.id);
@@ -107,7 +112,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
       onDragLeave={() => setOver((o) => (o === index ? null : o))}
       onDrop={drop(index)}
       className={`flex items-center justify-center rounded-md text-[11px] font-semibold transition-all ${
-        over === index ? "h-8 bg-[var(--q-primary)] text-[var(--q-on-primary)]" : last ? "min-h-6 flex-1" : ""
+        over === index ? "h-8 bg-[var(--q-primary)] text-[var(--q-on-primary)]" : last ? "min-h-6" : ""
       }`}
       // O vão tem a altura do espaço entre blocos da etapa: a prévia fica do tamanho da página.
       style={over === index || last ? undefined : { height: Math.max(gap, 6) }}
@@ -240,37 +245,48 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
           Arraste blocos do painel para cá
         </p>
       )}
-      <div ref={areaRef} className="relative flex flex-1 flex-col">
-      {/* Na ordem da página: "No começo" antes dos outros, depois os que seguem a ordem. */}
-      {[...blocks.filter((b) => placementOf(b, blockStyles) === "inicio"), ...blocks.filter((b) => placementOf(b, blockStyles) === "fluxo")].map((block) => [
-        zone(blocks.indexOf(block)),
-        renderBlock(block, placementOf(block, blockStyles)),
-      ])}
-      {zone(blocks.length, true)}
-      {/* "No fim" e "Presa embaixo" aparecem embaixo, como na página. O vão de cima empurra os dois. */}
-      {blocks.filter((b) => placementOf(b, blockStyles) === "fim").map((block) => renderBlock(block, "fim"))}
-      {blocks.filter((b) => placementOf(b, blockStyles) === "rodape").map((block) => renderBlock(block, "rodape"))}
-      <div className="pointer-events-none absolute inset-0 z-10">
-        {blocks.filter(isFixedBlock).map((block) => (
-          <FixedImage
-            key={block.id}
-            block={block}
-            ctx={ctx}
-            cloudName={cloudName}
-            active={block.id === activeBlockId}
-            areaRef={areaRef}
-            onSelect={() => onActiveBlock(block.id)}
-            onUpdate={updateBlock}
-          />
-        ))}
+      {/* Mesmo esqueleto da página: grupo principal (topo, centro ou base), grupo "No fim" e rodapé, com as
+          mesmas margens automáticas. Assim Montar e Testar alinham igual. */}
+      <div className="flex flex-1 flex-col">
+        <div ref={areaRef} className={`relative flex flex-col ${ALIGN_CLASS[step.verticalAlign ?? "top"]}`}>
+          {/* Na ordem da página: "No começo" antes dos outros, depois os que seguem a ordem. */}
+          {[...blocks.filter((b) => placementOf(b, blockStyles) === "inicio"), ...blocks.filter((b) => placementOf(b, blockStyles) === "fluxo")].map((block) => [
+            zone(blocks.indexOf(block)),
+            renderBlock(block, placementOf(block, blockStyles)),
+          ])}
+          {zone(blocks.length, true)}
+          <div className="pointer-events-none absolute inset-0 z-10">
+            {blocks.filter(isFixedBlock).map((block) => (
+              <FixedImage
+                key={block.id}
+                block={block}
+                ctx={ctx}
+                cloudName={cloudName}
+                active={block.id === activeBlockId}
+                areaRef={areaRef}
+                onSelect={() => onActiveBlock(block.id)}
+                onUpdate={updateBlock}
+              />
+            ))}
+          </div>
+        </div>
+        {ending.length > 0 && (
+          <div className="mt-auto flex flex-col pt-4" style={{ gap }}>
+            {ending.map((block) => renderBlock(block, "fim"))}
+          </div>
+        )}
+        {(footer.length > 0 || autoButton) && (
+          <div className={`grid gap-2 pt-6 ${ending.length ? "" : "mt-auto"}`}>
+            {footer.map((block) => renderBlock(block, "rodape"))}
+            {/* Botão automático: aparece quando a página também mostra (sem Botão que avança, e a etapa pede botão). */}
+            {autoButton && (
+              <QuizButton tabIndex={-1} className="pointer-events-none">
+                {step.ctaLabel ?? "Continuar"}
+              </QuizButton>
+            )}
+          </div>
+        )}
       </div>
-      </div>
-      {/* Botão automático: aparece quando a página também mostra (sem Botão que avança, e a etapa pede botão). */}
-      {autoButton && (
-        <QuizButton tabIndex={-1} className="pointer-events-none mt-2">
-          {step.ctaLabel ?? "Continuar"}
-        </QuizButton>
-      )}
     </div>
   );
 }

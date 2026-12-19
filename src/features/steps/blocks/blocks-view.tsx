@@ -541,7 +541,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
 
   return (
     <StepFlowContext.Provider value={flowApi}>
-      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={step.gap === undefined ? FONT_VARS : { ...FONT_VARS, gap: step.gap }}>
+      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center", step.verticalAlign === "bottom" && "mt-auto content-end")} style={step.gap === undefined ? FONT_VARS : { ...FONT_VARS, gap: step.gap }}>
         {flowing.filter(shown).map((block, i) => renderInline(block, isFirst && i < 2))}
         <FixedLayer blocks={visible.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
       </div>

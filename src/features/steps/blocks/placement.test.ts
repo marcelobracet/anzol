@@ -28,3 +28,23 @@ describe("posição do bloco na etapa", () => {
     expect(html.indexOf("Fundo")).toBeGreaterThan(end);
   });
 });
+
+describe("conteúdo na tela", () => {
+  const html = (verticalAlign?: string) =>
+    renderToStaticMarkup(
+      createElement(BlocksView, {
+        step: BlocksStep.parse({ id: "s1abc", type: "blocks", name: "Etapa", hidden: false, verticalAlign, blocks: [{ id: "t1abc", type: "title", text: "Oi" }] }),
+        ctx: { steps: [], answers: {} },
+        dispatch: vi.fn(),
+        isFirst: true,
+        isLast: false,
+        runtime,
+      }),
+    );
+  it("topo (sem valor), centro e base", () => {
+    expect(html()).toContain('class="relative grid gap-4"');
+    expect(html("center")).toContain('class="relative grid gap-4 my-auto content-center"');
+    expect(html("bottom")).toContain('class="relative grid gap-4 mt-auto content-end"');
+    expect(() => html("meio")).toThrow();
+  });
+});
