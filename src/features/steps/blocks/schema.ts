@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { Hex, Id, ImageMedia, Media, RichText, StepBase, Text, VoiceNote } from "../shared/primitives";
+import { leadFormCoreShape } from "../lead-form/schema";
+import { loadingCoreShape } from "../loading/schema";
+import { offerTimerCoreShape } from "../offer-timer/schema";
 import { dateLayoutRule, questionCoreShape } from "../question/schema";
 import { CommonFields, CommonInteractiveFields, MediaFields, StyleFields } from "./style";
 
@@ -10,9 +13,12 @@ const optionsSelection = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("multi"), min: z.number().int().min(1).default(1), max: z.number().int().min(1).optional() }),
 ]);
 export const optionsBlockShape = { ...questionCoreShape, selection: optionsSelection };
+// Os outros interativos: o Core de cada etapa sem o texto do botão.
+const leadFormBlockShape = { fields: leadFormCoreShape.fields, consent: leadFormCoreShape.consent };
+const timerBlockShape = { offerId: offerTimerCoreShape.offerId, expiredText: offerTimerCoreShape.expiredText };
 
 // Tipos de bloco interativos: no máximo um por etapa.
-export const INTERACTIVE_BLOCK_TYPES = ["options"] as const;
+export const INTERACTIVE_BLOCK_TYPES = ["options", "leadForm", "loading", "timer"] as const;
 export type InteractiveBlockType = (typeof INTERACTIVE_BLOCK_TYPES)[number];
 
 // Ícones dos cards (desenhados no runtime com lucide). Lista curta para o editor ficar simples.
@@ -51,6 +57,12 @@ export const Block = z.discriminatedUnion("type", [
   }),
   // Interativo: as opções da Pergunta. A resposta é da etapa (stepId), como hoje.
   z.object({ id: Id, type: z.literal("options"), ...optionsBlockShape, ...CommonInteractiveFields }),
+  // Formulário de lead: o botão envia. O lead continua validado no servidor, com o mesmo aceite.
+  z.object({ id: Id, type: z.literal("leadForm"), ...leadFormBlockShape, ...CommonInteractiveFields }),
+  // Carregamento: mensagens com tempo; avança sozinho, sem botão.
+  z.object({ id: Id, type: z.literal("loading"), ...loadingCoreShape, ...CommonInteractiveFields }),
+  // Contador da oferta. O título fica no bloco: some quando o prazo acaba e dá lugar a expiredText.
+  z.object({ id: Id, type: z.literal("timer"), ...timerBlockShape, title: Text.optional(), ...CommonInteractiveFields }),
   // Porcentagens animadas: o número sobe junto com o desenho, do vermelho ao amarelo e ao verde.
   z.object({
     id: Id,

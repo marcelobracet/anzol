@@ -1,3 +1,4 @@
+import { interactiveOf, offersOf } from "@/features/steps/interactive";
 import { z } from "zod";
 import { CUTS, cutLabel, type Cut, type Segment } from "@/features/dashboard/breakdown";
 import { answerLabels, buildAnswerReport } from "@/features/dashboard/engagement";
@@ -98,7 +99,15 @@ function documentSummary(doc: QuizDocument) {
     modo: doc.settings.mode,
     tema_resumo: { cor_primaria: t.colors?.primary, fonte: t.font, raio: t.radius },
     ofertas: doc.offers.map((o) => ({ offerId: o.id, nome: o.productId ? `${o.provider} ${o.productId}` : o.provider })),
-    etapas: doc.steps.map((s) => ({ stepId: s.id, tipo: s.type, titulo: s.name, oculta: !!s.hidden, ...(offerOf(s) ? { oferta: offerOf(s) } : {}) })),
+    etapas: doc.steps.map((s) => ({
+      stepId: s.id,
+      tipo: s.type,
+      titulo: s.name,
+      oculta: !!s.hidden,
+      ...(offerOf(s) ? { oferta: offerOf(s) } : {}),
+      ...(s.type === "blocks" && interactiveOf(s) ? { interativo: interactiveOf(s)!.kind } : {}),
+      ...(s.type === "blocks" && offersOf(s).length ? { ofertas: offersOf(s) } : {}),
+    })),
   };
 }
 

@@ -1,6 +1,6 @@
 import type { PublishedQuiz } from "@/features/runtime/published-source";
-import type { LeadFormStep } from "@/features/steps/lead-form/schema";
-import { optionsOf, videoOf } from "@/features/steps/interactive";
+import type { LeadFormCore } from "@/features/steps/lead-form/schema";
+import { interactiveOf, optionsOf, videoOf } from "@/features/steps/interactive";
 import { isMilestone } from "@/features/steps/vsl/milestones";
 import { buildCapiEvent, type CapiEvent } from "./capi";
 import { consentRequired } from "./consent";
@@ -75,7 +75,7 @@ export type TrackResult =
 
 const invalid = (error: string): TrackResult => ({ success: false, status: 400, error });
 
-function validateLead(request: TrackRequest, step: LeadFormStep, locale: string): TrackResult | NormalizedLead {
+function validateLead(request: TrackRequest, step: LeadFormCore, locale: string): TrackResult | NormalizedLead {
   if (!request.lead) return { success: false, status: 422, error: "Dados do lead ausentes" };
   if (step.consent && !request.lead.consented) return { success: false, status: 422, error: "Aceite obrigatório" };
   const country = step.fields.phone.defaultCountry ?? defaultPhoneCountry(locale);
@@ -140,8 +140,9 @@ export function createTrackService(deps: TrackDeps) {
 
       let lead: NormalizedLead | undefined;
       if (request.type === "lead") {
-        if (step?.type !== "leadForm") return invalid("Lead fora de um formulário");
-        const result = validateLead(request, step, quiz.locale);
+        const form = step && interactiveOf(step);
+        if (form?.kind !== "leadForm") return invalid("Lead fora de um formulário");
+        const result = validateLead(request, form.core, quiz.locale);
         if ("success" in result) return result;
         lead = result;
       }

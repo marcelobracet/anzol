@@ -66,6 +66,38 @@ function fromQuestion(step: Extract<Step, { type: "question" }>): Conversion {
   return { step: { ...base(step), type: "blocks", blocks }, notes };
 }
 
+type B<T extends Block["type"]> = Omit<Extract<Block, { type: T }>, "id">;
+
+function fromLoading(step: Extract<Step, { type: "loading" }>): Conversion {
+  const notes: string[] = [];
+  plainToRich("Título", step.title, notes);
+  const blocks: Block[] = [];
+  if (step.media) blocks.push(block<Extract<Block, { type: "media" }>>({ type: "media", media: step.media } as B<"media">));
+  blocks.push(block<Extract<Block, { type: "title" }>>({ type: "title", text: step.title, style: { align: "center" } } as B<"title">));
+  blocks.push(block<Extract<Block, { type: "loading" }>>({ type: "loading", messages: step.messages } as B<"loading">));
+  // Carregamento é centralizado na altura da tela.
+  return { step: { ...base(step), type: "blocks", verticalAlign: "center", blocks }, notes };
+}
+
+function fromLeadForm(step: Extract<Step, { type: "leadForm" }>): Conversion {
+  const notes: string[] = [];
+  plainToRich("Título", step.title, notes);
+  plainToRich("Subtítulo", step.subtitle, notes);
+  const blocks: Block[] = [block<Extract<Block, { type: "title" }>>({ type: "title", text: step.title } as B<"title">)];
+  if (step.subtitle) blocks.push(block<Extract<Block, { type: "text" }>>({ type: "text", body: step.subtitle, style: { lineHeight: 1.5 } } as B<"text">));
+  blocks.push(block<Extract<Block, { type: "leadForm" }>>({ type: "leadForm", fields: step.fields, ...(step.consent ? { consent: step.consent } : {}) } as B<"leadForm">));
+  blocks.push(button(step.ctaLabel));
+  return { step: { ...base(step), type: "blocks", blocks }, notes };
+}
+
+function fromOfferTimer(step: Extract<Step, { type: "offerTimer" }>): Conversion {
+  const blocks: Block[] = [
+    block<Extract<Block, { type: "timer" }>>({ type: "timer", offerId: step.offerId, title: step.title, expiredText: step.expiredText } as B<"timer">),
+    button(step.ctaLabel),
+  ];
+  return { step: { ...base(step), type: "blocks", verticalAlign: "center", blocks }, notes: [] };
+}
+
 /**
  * "Converter em Blocos": mesma etapa (mesmo stepId e ids de opções), agora montada com blocos.
  * Pura: não mexe na entrada. Etapa de blocos volta igual. Tipos ainda sem bloco equivalente devolvem `undefined`.
@@ -76,6 +108,12 @@ export function convertToBlocks(step: Step): Conversion | undefined {
       return { step, notes: [] };
     case "question":
       return fromQuestion(step);
+    case "loading":
+      return fromLoading(step);
+    case "leadForm":
+      return fromLeadForm(step);
+    case "offerTimer":
+      return fromOfferTimer(step);
     default:
       return undefined;
   }

@@ -26,12 +26,13 @@ type Props = {
   chrome?: { logo?: Theme["logo"]; showProgress: boolean; progress: number; canGoBack: boolean };
   blockStyles?: BlockStyles;
   locale?: string;
+  offerIds?: string[]; // o Contador nasce na primeira oferta; sem oferta, não entra
 };
 
 const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_NEW) || e.dataTransfer.types.includes(DRAG_MOVE);
 
 // Montagem da etapa de blocos direto na prévia: solta blocos da biblioteca nos vãos e arrasta para reordenar.
-export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome, blockStyles, locale }: Props) {
+export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome, blockStyles, locale, offerIds = [] }: Props) {
   const [over, setOver] = useState<number | null>(null);
   const blocks = step.blocks;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -65,8 +66,10 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
     const moveId = e.dataTransfer.getData(DRAG_MOVE);
     // Só um interativo por etapa: soltar um segundo não faz nada.
     if (type && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type) && blocks.some((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type))) return;
+    if (type === "timer" && !offerIds[0]) return;
     if (type) {
-      const block = newBlock(type);
+      const created = newBlock(type);
+      const block = created.type === "timer" ? { ...created, offerId: offerIds[0] } : created;
       onChange({ ...step, blocks: insertBlock(blocks, index, block) });
       onActiveBlock(block.id);
     } else if (moveId) {

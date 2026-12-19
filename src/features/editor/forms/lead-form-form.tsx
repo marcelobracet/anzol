@@ -10,13 +10,23 @@ type FieldKey = keyof typeof FIELD_NAMES;
 
 export function LeadFormForm({ step, onChange, issues }: StepFormProps<LeadFormStep>) {
   const set = (patch: Partial<LeadFormStep>) => onChange({ ...step, ...patch });
-  const setField = <K extends FieldKey>(key: K, patch: Partial<LeadFormStep["fields"][K]>) =>
-    set({ fields: { ...step.fields, [key]: { ...step.fields[key], ...patch } } });
-
   return (
     <div className="grid gap-4">
       <TextField label="Título" value={step.title} onChange={(title) => set({ title })} error={errorAt(issues, "title")} />
       <TextField label="Subtítulo" value={step.subtitle} onChange={(v) => set({ subtitle: v || undefined })} />
+      <LeadFieldsEditor value={step} set={set} issues={issues} />
+      <TextField label="Texto do botão" value={step.ctaLabel} onChange={(ctaLabel) => set({ ctaLabel })} error={errorAt(issues, "ctaLabel")} />
+    </div>
+  );
+}
+
+// Campos e aceite, iguais na etapa Captura de lead e no bloco Formulário.
+type LeadFields = Pick<LeadFormStep, "fields" | "consent">;
+export function LeadFieldsEditor({ value: step, set, issues }: { value: LeadFields; set: (patch: Partial<LeadFields>) => void; issues?: StepFormProps["issues"] }) {
+  const setField = <K extends FieldKey>(key: K, patch: Partial<LeadFormStep["fields"][K]>) =>
+    set({ fields: { ...step.fields, [key]: { ...step.fields[key], ...patch } } });
+  return (
+    <>
       <h3 className="text-sm font-semibold">Campos</h3>
       {errorAt(issues, "fields") && <p className="text-xs text-destructive">{errorAt(issues, "fields")}</p>}
       {(Object.keys(FIELD_NAMES) as FieldKey[]).map((key) => {
@@ -62,7 +72,6 @@ export function LeadFormForm({ step, onChange, issues }: StepFormProps<LeadFormS
           />
         </>
       )}
-      <TextField label="Texto do botão" value={step.ctaLabel} onChange={(ctaLabel) => set({ ctaLabel })} error={errorAt(issues, "ctaLabel")} />
-    </div>
+    </>
   );
 }

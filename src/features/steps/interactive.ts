@@ -24,13 +24,24 @@ export function mainButtonLabel(step: BlocksStep): string {
 }
 
 // O bloco interativo da etapa de blocos (no máximo um).
-export function interactiveBlockOf(step: BlocksStep) {
-  return step.blocks.find((b): b is Extract<Block, { type: "options" }> => b.type === "options");
+type InteractiveBlock = Extract<Block, { type: "options" | "leadForm" | "loading" | "timer" }>;
+export function interactiveBlockOf(step: BlocksStep): InteractiveBlock | undefined {
+  return step.blocks.find((b): b is InteractiveBlock => b.type === "options" || b.type === "leadForm" || b.type === "loading" || b.type === "timer");
 }
 
 function blocksInteractive(step: BlocksStep): Interactive | undefined {
   const block = interactiveBlockOf(step);
   if (!block) return undefined;
+  switch (block.type) {
+    case "leadForm":
+      return { kind: "leadForm", core: { fields: block.fields, consent: block.consent, ctaLabel: mainButtonLabel(step) } };
+    case "loading":
+      return { kind: "loading", core: { messages: block.messages } };
+    case "timer":
+      return { kind: "timer", core: { offerId: block.offerId, expiredText: block.expiredText, ctaLabel: mainButtonLabel(step) } };
+    case "options":
+      break;
+  }
   // O bloco não guarda o texto do botão: quem lê o Core recebe o do Botão principal.
   const { prompt, footnote, optionStyle, selection, layout, date, options } = block;
   const core: QuestionCore = {
@@ -103,4 +114,17 @@ export function gaStepType(step: Step): string {
   if (step.type !== "blocks") return step.type;
   const interactive = interactiveOf(step);
   return interactive ? GA_KIND[interactive.kind] : "blocks";
+}
+
+// Ofertas que a etapa usa: contador, botão de compra do vídeo e botões de checkout.
+export function offersOf(step: Step): string[] {
+  const ids = new Set<string>();
+  const timer = timerOf(step);
+  if (timer) ids.add(timer.offerId);
+  const video = videoOf(step);
+  if (video) ids.add(video.cta.offerId);
+  if (step.type === "blocks") {
+    for (const b of step.blocks) if (b.type === "button" && b.action.type === "checkout") ids.add(b.action.offerId);
+  }
+  return [...ids];
 }

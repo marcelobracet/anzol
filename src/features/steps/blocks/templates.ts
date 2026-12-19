@@ -25,6 +25,28 @@ export function newBlock(type: BlockType): Block {
       return { id, type, action: { type: "advance" } };
     case "badge":
       return { id, type, text: "Teste gratuito", placement: "flow" };
+    case "leadForm":
+      return {
+        id,
+        type,
+        fields: {
+          name: { enabled: true, required: true, label: "Nome" },
+          email: { enabled: true, required: true, label: "E-mail" },
+          phone: { enabled: false, required: false, label: "WhatsApp" },
+        },
+      };
+    case "loading":
+      return {
+        id,
+        type,
+        messages: [
+          { text: "Analisando suas respostas…", durationMs: 1500 },
+          { text: "Montando seu plano…", durationMs: 1500 },
+        ],
+      };
+    case "timer":
+      // Nasce sem oferta válida: o editor só oferece o Contador quando há oferta, e troca o id abaixo.
+      return { id, type, offerId: "sem_oferta", title: "Sua oferta termina em", expiredText: "A oferta acabou." };
     case "percentages":
       return {
         id,
