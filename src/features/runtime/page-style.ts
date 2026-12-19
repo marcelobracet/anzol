@@ -1,3 +1,4 @@
+import { videoOf } from "@/features/steps/interactive";
 import type { CSSProperties } from "react";
 import type { PageBackground } from "@/features/quiz/document/schema";
 import type { Step } from "@/features/steps/schema";
@@ -59,7 +60,8 @@ const colorVars = (bg: string): StyleWithVars => ({
 // Step com fundo próprio: troca as variáveis de fundo/texto só nesta tela, por cima do fundo do tema.
 // VSL usa `pageBackground` (só cor); as demais usam `background` (cor e/ou imagem com véu).
 export function stepBackgroundStyle(step: Step, imageUrl?: string): StyleWithVars {
-  if (step.type === "vsl" && step.pageBackground) return { ...colorVars(step.pageBackground), backgroundImage: "none" };
+  const pageBackground = videoOf(step)?.pageBackground;
+  if (pageBackground) return { ...colorVars(pageBackground), backgroundImage: "none" };
   const bg = step.background;
   if (!bg || (!bg.color && !imageUrl)) return {};
   const vars = bg.color ? colorVars(bg.color) : {};

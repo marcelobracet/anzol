@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { convertToBlocks } from "@/features/steps/blocks/convert";
 import {
   ADDABLE_STEP_TYPES,
   addStep,
@@ -27,6 +28,27 @@ import type { McpQuizFlagRepository } from "./repository";
 import type { Principal } from "./token-service";
 
 /** Tudo que as ferramentas de escrita usam. Nenhuma publica, faz rollback, arquiva ou mexe em domínio, experimento, Pixel, GA4 ou checkout. */
+// Campo ausente mantém o valor atual e null apaga: quem manda só as três chaves de antes não perde o topo.
+function settingsKeeping(current: QuizDocument["settings"], next: { showProgress: boolean; allowBack: boolean; mode: "quiz" | "vsl"; top?: unknown; preload?: unknown }) {
+  const settings: Record<string, unknown> = { ...current, showProgress: next.showProgress, allowBack: next.allowBack, mode: next.mode };
+  for (const key of ["top", "preload"] as const) {
+    if (next[key] === null) delete settings[key];
+    else if (next[key] !== undefined) settings[key] = next[key];
+  }
+  return settings as QuizDocument["settings"];
+}
+
+// Quem manda o tema sem blockStyles (clientes antigos) não apaga o estilo por tipo; {} apaga.
+function themeKeepingBlockStyles(current: QuizDocument["theme"], next: Record<string, unknown>): QuizDocument["theme"] {
+  const theme = { ...next } as QuizDocument["theme"] & { blockStyles?: unknown };
+  if (!("blockStyles" in next)) {
+    if (current.blockStyles) theme.blockStyles = current.blockStyles;
+  } else if (next.blockStyles && typeof next.blockStyles === "object" && Object.keys(next.blockStyles).length === 0) {
+    delete theme.blockStyles;
+  }
+  return theme as QuizDocument["theme"];
+}
+
 export type WriteDeps = {
   quizzes: {
     findById(id: string): Promise<QuizRecord | null>;
@@ -359,6 +381,23 @@ export const WRITE_TOOLS = {
     },
   }),
 
+  converter_em_blocos: tool({
+    description:
+      "Converte uma etapa em Blocos, com o mesmo stepId e os mesmos ids de opções (Funil e Respostas continuam contando junto). Converte todos os tipos de etapa; etapa de Blocos volta igual. A VSL vira Título, Texto e Vídeo, e o botão de compra continua o do vídeo.",
+    input: { quizId, revisao, proposta_id: propostaId, stepId },
+    async run(args, ctx) {
+      let notes: string[] = [];
+      const result = await edit(ctx, args, (doc) => {
+        const step = doc.steps[indexOrThrow(doc, args.stepId)];
+        const converted = convertToBlocks(step);
+        if (!converted) throw new McpToolError("nao_suportado", `Etapa do tipo ${step.type} ainda não tem conversão para Blocos.`);
+        notes = converted.notes;
+        return replaceStep(doc, converted.step);
+      }, `Converter etapa ${args.stepId} em Blocos`);
+      return { ...result, avisos: [...notes, ...result.avisos] };
+    },
+  }),
+
   duplicar_etapa: tool({
     description: "Duplica uma etapa logo depois dela, com ids internos novos.",
     input: { quizId, revisao, proposta_id: propostaId, stepId },
@@ -398,23 +437,30 @@ export const WRITE_TOOLS = {
   }),
 
   editar_tema: tool({
-    description: "Troca o tema inteiro (cores, fonte, raio, logo, fundo), no formato de ver_tema.",
+    description:
+      "Troca o tema inteiro (cores, fonte, raio, logo, fundo), no formato de ver_tema. blockStyles (estilo padrão por tipo de bloco): ausente mantém o atual, {} apaga.",
     input: { quizId, revisao, proposta_id: propostaId, tema: z.record(z.string(), z.unknown()) },
     async run(args, ctx) {
-      return edit(ctx, args, (doc) => updateTheme(doc, args.tema as unknown as QuizDocument["theme"]), "Editar tema");
+      return edit(ctx, args, (doc) => updateTheme(doc, themeKeepingBlockStyles(doc.theme, args.tema)), "Editar tema");
     },
   }),
 
   editar_navegacao: tool({
-    description: "Troca a navegação: barra de progresso, botão voltar e modo (quiz ou só VSL).",
+    description: "Troca a navegação: barra de progresso, botão voltar, modo (quiz ou só VSL), topo e preload.",
     input: {
       quizId,
       revisao,
       proposta_id: propostaId,
-      navegacao: z.object({ showProgress: z.boolean(), allowBack: z.boolean(), mode: z.enum(["quiz", "vsl"]) }),
+      navegacao: z.object({
+        showProgress: z.boolean(),
+        allowBack: z.boolean(),
+        mode: z.enum(["quiz", "vsl"]),
+        top: z.array(z.record(z.string(), z.unknown())).nullable().optional().describe("Topo (avisos, voltar, progresso). Ausente mantém o atual; null apaga."),
+        preload: z.record(z.string(), z.unknown()).nullable().optional().describe("Preload com a logo. Ausente mantém o atual; null apaga."),
+      }),
     },
     async run(args, ctx) {
-      return edit(ctx, args, (doc) => updateSettings(doc, args.navegacao), "Editar navegação");
+      return edit(ctx, args, (doc) => updateSettings(doc, settingsKeeping(doc.settings, args.navegacao)), "Editar navegação");
     },
   }),
 

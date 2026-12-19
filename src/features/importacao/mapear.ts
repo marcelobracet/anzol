@@ -1,5 +1,6 @@
 import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
+import { convertToBlocks } from "@/features/steps/blocks/convert";
 import { QuizDocument, SCHEMA_VERSION } from "@/features/quiz/document/schema";
 import type { Captura, Tela } from "./captura";
 import { linearizar, type Posicao } from "./linearizar";
@@ -112,7 +113,11 @@ function juntarResultados(steps: StepMontado[], relatorio: ItemRelatorio[], ramo
   return steps.filter((s) => !fundidas.has(s.id));
 }
 
-export function mapearCaptura(captura: Captura, opcoes: OpcoesMapeamento = {}): Mapeamento {
+/**
+ * Telas da captura em etapas dos tipos de sempre (Pergunta, Informação…). As regras tela → etapa e
+ * `juntarResultados` dependem desses tipos. Quem cria quiz usa `mapearCaptura`, que converte em blocos no fim.
+ */
+export function mapearTelas(captura: Captura, opcoes: OpcoesMapeamento = {}): Mapeamento {
   if (!captura.telas.length) throw new Error("Captura sem telas: nada para mapear");
   const avisos = [...captura.avisos];
   const { ordem, avisos: avisosOrdem } = linearizar(captura);
@@ -165,4 +170,14 @@ export function mapearCaptura(captura: Captura, opcoes: OpcoesMapeamento = {}): 
   const finais = juntarResultados(steps, relatorio, ramos, avisos);
   const documento = QuizDocument.parse({ schemaVersion: SCHEMA_VERSION, theme: montarTema(captura, avisos), steps: finais });
   return { documento, relatorio, avisos };
+}
+
+/**
+ * Captura em etapas de blocos: tudo nasce em blocos. A conversão vem no fim, depois de juntar os resultados.
+ * O relatório guarda o tipo original em `tipo`; o stepId e os ids das opções continuam os mesmos.
+ */
+export function mapearCaptura(captura: Captura, opcoes: OpcoesMapeamento = {}): Mapeamento {
+  const mapa = mapearTelas(captura, opcoes);
+  const documento = QuizDocument.parse({ ...mapa.documento, steps: mapa.documento.steps.map((s) => convertToBlocks(s)?.step ?? s) });
+  return { ...mapa, documento };
 }

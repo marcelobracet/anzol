@@ -1,8 +1,11 @@
 import { z } from "zod";
+import type { Block, BlockType, ColumnBlock } from "@/features/steps/blocks/schema";
+import type { BlockStyle } from "@/features/steps/blocks/style";
 import { QuizDocument, type Theme } from "@/features/quiz/document/schema";
 import type { Step, StepType } from "@/features/steps/schema";
 import type { StepReview } from "@/features/steps/shared/primitives";
 import { templateBlocks } from "@/features/steps/blocks/templates";
+import { convertToBlocks } from "@/features/steps/blocks/convert";
 import { newId } from "@/features/steps/shared/primitives";
 
 // Tipos com renderer no runtime. Os demais entram junto com as entregas deles.
@@ -129,12 +132,50 @@ export function addStep(doc: QuizDocument, type: AddableStepType, afterId?: stri
   return { doc: insertAt(doc, index, step), id: step.id };
 }
 
+/**
+ * Menu "Nova etapa" do Studio: tudo nasce em blocos. O tipo escolhido é só o ponto de partida
+ * (Pergunta vira Título + Opções, etc.). O MCP continua criando pelo tipo, como hoje.
+ */
+export function addBlocksStep(doc: QuizDocument, type: AddableStepType, afterId?: string): { doc: QuizDocument; id: string } | null {
+  const added = addStep(doc, type, afterId);
+  if (!added) return null;
+  return { ...added, doc: { ...added.doc, steps: added.doc.steps.map((s) => (s.id === added.id ? (convertToBlocks(s)?.step ?? s) : s)) } };
+}
+
+// Escopo do topo (avisos, voltar, progresso): troca a lista de etapas de cada elemento.
+function mapTopScopes(doc: QuizDocument, change: (ids: string[]) => string[]): QuizDocument {
+  const top = doc.settings.top;
+  if (!top) return doc;
+  const next = top.map((t) => (t.scope && t.scope.mode !== "all" ? { ...t, scope: { ...t.scope, stepIds: change(t.scope.stepIds) } } : t));
+  return { ...doc, settings: { ...doc.settings, top: next } };
+}
+
 export function removeStep(doc: QuizDocument, id: string): QuizDocument {
   if (doc.steps.length <= 1) return doc;
-  return { ...doc, steps: doc.steps.filter((s) => s.id !== id) };
+  return mapTopScopes({ ...doc, steps: doc.steps.filter((s) => s.id !== id) }, (ids) => ids.filter((x) => x !== id));
 }
 
 // Ids internos (opções, variantes, itens) precisam ser novos para o documento seguir íntegro.
+// Bloco copiado: id novo para ele e para as listas que têm id (opções, variantes, fotos, porcentagens).
+export function freshBlock<T extends Block | ColumnBlock>(b: T): T;
+export function freshBlock(b: Block): Block {
+  const fresh = <T extends { id: string }>(list: T[]) => list.map((item) => ({ ...item, id: newId() }));
+  switch (b.type) {
+    case "options":
+      return { ...b, id: newId(), options: fresh(b.options) };
+    case "result":
+      return { ...b, id: newId(), variants: fresh(b.variants) };
+    case "testimonials":
+      return { ...b, id: newId(), items: fresh(b.items) };
+    case "percentages":
+      return { ...b, id: newId(), items: fresh(b.items) };
+    case "columns":
+      return { ...b, id: newId(), columns: b.columns.map((column) => column.map((inner) => freshBlock(inner) as ColumnBlock)) };
+    default:
+      return { ...b, id: newId() };
+  }
+}
+
 function withFreshIds(step: Step): Step {
   // A cópia é uma etapa nova: começa sem marca de revisão.
   const copy = { ...structuredClone(step), id: newId(), name: `${step.name} (cópia)`, review: undefined };
@@ -145,6 +186,11 @@ function withFreshIds(step: Step): Step {
       return { ...copy, variants: copy.variants.map((v) => ({ ...v, id: newId() })) };
     case "socialProof":
       return { ...copy, items: copy.items.map((i) => ({ ...i, id: newId() })) };
+    case "blocks":
+      return {
+        ...copy,
+        blocks: copy.blocks.map(freshBlock),
+      };
     default:
       return copy;
   }
@@ -154,7 +200,9 @@ export function duplicateStep(doc: QuizDocument, id: string) {
   const index = indexOf(doc, id);
   if (index === -1) return { doc, id };
   const copy = withFreshIds(doc.steps[index]);
-  return { doc: insertAt(doc, index + 1, copy), id: copy.id };
+  // A cópia entra nas mesmas listas do topo que a original.
+  const withTop = mapTopScopes(insertAt(doc, index + 1, copy), (ids) => (ids.includes(id) ? [...ids, copy.id].slice(0, 60) : ids));
+  return { doc: withTop, id: copy.id };
 }
 
 export function moveStep(doc: QuizDocument, fromId: string, toId: string): QuizDocument {
@@ -208,4 +256,30 @@ export function issuesByStep(doc: QuizDocument): Record<string, EditorIssue[]> {
 export function errorAt(issues: EditorIssue[] | undefined, ...path: PropertyKey[]): string | undefined {
   const key = path.map(String).join(".");
   return issues?.find((issue) => issue.path.map(String).join(".") === key)?.message;
+}
+
+// Quantos blocos deste tipo existem no quiz (para avisar antes de "Usar em todos").
+export function countBlocks(doc: QuizDocument, type: BlockType): number {
+  return doc.steps.reduce((n, s) => n + (s.type === "blocks" ? s.blocks.filter((b) => b.type === type).length : 0), 0);
+}
+
+/**
+ * "Usar em todos deste tipo": o estilo vai para `theme.blockStyles[type]` e cada bloco do tipo perde o estilo próprio.
+ * A posição livre (fixa) é de cada bloco e fica.
+ */
+export function applyStyleToAll(doc: QuizDocument, type: BlockType, style: BlockStyle): QuizDocument {
+  const { position, ...rest } = style;
+  const forType: BlockStyle = position && position.mode !== "fixa" ? { ...rest, position } : rest;
+  const keepPosition = (b: Block): Block => {
+    const own = ("style" in b ? b.style : undefined) as BlockStyle | undefined;
+    const fixed = own?.position?.mode === "fixa" ? { position: own.position } : undefined;
+    const without = { ...b } as Block & { style?: unknown };
+    delete without.style;
+    return (fixed ? { ...without, style: fixed } : without) as Block;
+  };
+  return {
+    ...doc,
+    theme: { ...doc.theme, blockStyles: { ...doc.theme.blockStyles, [type]: forType } },
+    steps: doc.steps.map((s) => (s.type === "blocks" ? { ...s, blocks: s.blocks.map((b) => (b.type === type ? keepPosition(b) : b)) } : s)),
+  };
 }

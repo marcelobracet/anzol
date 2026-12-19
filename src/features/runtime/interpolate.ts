@@ -1,3 +1,4 @@
+import { optionsOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import type { Answers } from "./engine";
 
@@ -12,9 +13,10 @@ const VARIABLE = /\{\{\s*([a-zA-Z]+)\.([a-zA-Z0-9_-]+)\s*(?:\|([^{}]*))?\}\}/g;
 
 function answerLabels(stepId: string, ctx: InterpolationContext): string {
   const step = ctx.steps.find((s) => s.id === stepId);
-  if (step?.type !== "question") return "";
+  const question = step && optionsOf(step);
+  if (!question) return "";
   const chosen = ctx.answers[stepId] ?? [];
-  return step.options
+  return question.options
     .filter((o) => chosen.includes(o.id))
     .map((o) => o.label)
     .join(", ");

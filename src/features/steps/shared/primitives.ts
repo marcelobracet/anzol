@@ -96,4 +96,6 @@ export const StepBase = z.object({
   hidden: z.boolean().default(false),
   background: StepBackground.optional(),
   review: StepReview.optional(),
+  // Nome da seção: vale desta etapa até a próxima com outro nome (topo e barra em partes).
+  section: z.string().trim().min(1).max(40).optional(),
 });

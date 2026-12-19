@@ -144,7 +144,9 @@ describe("criar_quiz", () => {
     expect(r.ok).toBe(true);
     const doc = (await repo.findById(r.quizId))!.draftDocument;
     expect(doc.steps.length).toBe(r.importacao.etapas);
-    expect(doc.steps[0].type).toBe("question");
+    // Tudo nasce em blocos: a pergunta da captura vira etapa de blocos com o bloco Opções.
+    const first = doc.steps[0];
+    expect(first.type === "blocks" && first.blocks.some((b) => b.type === "options")).toBe(true);
     expect(r.importacao.origem).toBe("captura");
     expect(pastasEnviadas).toEqual([CAPTURA_ID]);
     expect(capturas.linhas.get(CAPTURA_ID)?.quizId).toBe(r.quizId);
@@ -269,6 +271,36 @@ describe("edição direta", () => {
     const after = (await repo.findById(quizId))!.draftDocument.steps[0];
     expect(after.name).toBe("Novo nome");
     expect(after.review).toEqual({ state: "attention", note: "trocar a foto" });
+  });
+
+  it("editar_tema sem blockStyles mantém o estilo por tipo; {} apaga", async () => {
+    const t = await token();
+    const created = await novo(t);
+    const quizId = created.quizId;
+    let revisao = created.revisao;
+    const theme = (await repo.findById(quizId))!.draftDocument.theme;
+    revisao = (await call("editar_tema", { quizId, revisao, tema: { ...theme, blockStyles: { button: { background: "#00AA00" } } } }, t)).revisao;
+    revisao = (await call("editar_tema", { quizId, revisao, tema: { ...theme, radius: 3 } }, t)).revisao;
+    expect((await repo.findById(quizId))!.draftDocument.theme.blockStyles).toEqual({ button: { background: "#00AA00" } });
+    await call("editar_tema", { quizId, revisao, tema: { ...theme, blockStyles: {} } }, t);
+    expect((await repo.findById(quizId))!.draftDocument.theme.blockStyles).toBeUndefined();
+  });
+
+  it("editar_navegacao só com as três chaves mantém topo e preload; null apaga", async () => {
+    const t = await token();
+    const created = await novo(t);
+    const quizId = created.quizId;
+    let revisao = created.revisao;
+    const top = [{ type: "back", center: "auto" }];
+    const preload = { enabled: true, animation: "pulse" };
+    revisao = (await call("editar_navegacao", { quizId, revisao, navegacao: { showProgress: true, allowBack: true, mode: "quiz", top, preload } }, t)).revisao;
+    revisao = (await call("editar_navegacao", { quizId, revisao, navegacao: { showProgress: false, allowBack: true, mode: "quiz" } }, t)).revisao;
+    let settings = (await repo.findById(quizId))!.draftDocument.settings;
+    expect(settings).toMatchObject({ showProgress: false, top, preload });
+    await call("editar_navegacao", { quizId, revisao, navegacao: { showProgress: false, allowBack: true, mode: "quiz", top: null } }, t);
+    settings = (await repo.findById(quizId))!.draftDocument.settings;
+    expect(settings.top).toBeUndefined();
+    expect(settings.preload).toEqual(preload);
   });
 
   it("20 escritas por minuto por token", async () => {

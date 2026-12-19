@@ -147,6 +147,16 @@ const ROTULOS: Record<string, string> = {
   currency: "Moeda",
   progressBar: "Barra de progresso",
   allowBack: "Permitir voltar",
+  showProgress: "Mostrar barra de progresso",
+  top: "Topo da página",
+  preload: "Preload",
+  blockStyles: "Estilo por tipo de bloco",
+  section: "Seção",
+  blocks: "Blocos",
+  ctaLabel: "Texto do botão",
+  verticalAlign: "Posição na tela",
+  rules: "Regras de exibição",
+  style: "Estilo",
 };
 
 /** "buttonLabel" sem rótulo conhecido vira "Button label". */

@@ -24,13 +24,8 @@ export const DateParts = z
   .refine((d) => d.yearFrom <= d.yearTo, "Ano inicial maior que o final");
 export type DateParts = z.infer<typeof DateParts>;
 
-export const QuestionStep = StepBase.extend({
-  type: z.literal("question"),
-  badge: Text.optional(), // selo acima do título, ex.: "TESTE GRATUITO"
-  title: Text.min(1), // ==trecho== fica na cor de destaque
-  subtitle: Text.optional(), // aceita **negrito**
-  media: Media.optional(), // imagem entre o subtítulo e as opções
-  mediaCaption: Text.optional(),
+// Campos próprios da pergunta (sem StepBase e sem título, subtítulo e mídia, que viram blocos de conteúdo).
+export const questionCoreShape = {
   prompt: Text.optional(), // rótulo curto logo acima das opções, ex.: "Você é:"
   footnote: Text.optional(), // linha pequena abaixo das opções
   optionStyle: z.enum(["card", "filled"]).default("card"), // filled: botão na cor primária
@@ -46,8 +41,24 @@ export const QuestionStep = StepBase.extend({
   layout: z.enum(["list", "grid", "date"]).default("list"),
   date: DateParts.optional(), // obrigatório no layout "date"
   options: z.array(QuestionOption).min(2).max(12),
-}).refine((s) => s.layout !== "date" || (s.date && s.selection.mode === "single"), {
-  message: "Layout de data precisa das caixas configuradas e de escolha única",
-  path: ["date"],
-});
+};
+
+export const dateLayoutRule = {
+  check: (s: { layout: "list" | "grid" | "date"; date?: unknown; selection: { mode: "single" | "multi" } }) =>
+    s.layout !== "date" || (s.date && s.selection.mode === "single"),
+  params: { message: "Layout de data precisa das caixas configuradas e de escolha única", path: ["date"] },
+};
+
+export const QuestionCore = z.object(questionCoreShape).refine(dateLayoutRule.check, dateLayoutRule.params);
+export type QuestionCore = z.infer<typeof QuestionCore>;
+
+export const QuestionStep = StepBase.extend({
+  type: z.literal("question"),
+  badge: Text.optional(), // selo acima do título, ex.: "TESTE GRATUITO"
+  title: Text.min(1), // ==trecho== fica na cor de destaque
+  subtitle: Text.optional(), // aceita **negrito**
+  media: Media.optional(), // imagem entre o subtítulo e as opções
+  mediaCaption: Text.optional(),
+  ...questionCoreShape,
+}).refine(dateLayoutRule.check, dateLayoutRule.params);
 export type QuestionStep = z.infer<typeof QuestionStep>;

@@ -1,28 +1,31 @@
 "use client";
 
-import { useState, type Dispatch } from "react";
+import { useEffect, useState, type Dispatch } from "react";
 import { StickyCta } from "@/features/runtime/components/quiz-button";
 import type { QuizAction } from "@/features/runtime/engine";
 import { interpolate, type InterpolationContext } from "@/features/runtime/interpolate";
 import type { DateParts, QuestionStep } from "./schema";
 
 type Props = {
-  step: QuestionStep;
+  // Bloco de opções também usa: só o id e as opções importam aqui.
+  step: Pick<QuestionStep, "id" | "options">;
   date: DateParts;
   chosen: string | undefined; // opção (mês) já escolhida
   ctx: InterpolationContext;
   dispatch: Dispatch<QuizAction>;
-  ctaLabel: string;
+  ctaLabel?: string; // sem texto, não desenha botão (o bloco Botão da etapa cuida)
+  onReady?: (ready: boolean) => void;
 };
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 // Dia e ano ficam só na tela: a resposta do quiz é o mês (opção com tags e pontos).
-export function DateSelects({ step, date, chosen, ctx, dispatch, ctaLabel }: Props) {
+export function DateSelects({ step, date, chosen, ctx, dispatch, ctaLabel, onReady }: Props) {
   const [day, setDay] = useState("");
   const [year, setYear] = useState("");
   const placeholder = date.placeholder ?? "—";
   const ready = Boolean(day && year && chosen);
+  useEffect(() => onReady?.(ready), [ready, onReady]);
 
   return (
     <>
@@ -48,9 +51,11 @@ export function DateSelects({ step, date, chosen, ctx, dispatch, ctaLabel }: Pro
           ))}
         </DateSelect>
       </div>
-      <StickyCta disabled={!ready} onClick={() => dispatch({ type: "next" })}>
-        {ctaLabel}
-      </StickyCta>
+      {ctaLabel !== undefined && (
+        <StickyCta disabled={!ready} onClick={() => dispatch({ type: "next" })}>
+          {ctaLabel}
+        </StickyCta>
+      )}
     </>
   );
 }

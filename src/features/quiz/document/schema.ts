@@ -1,5 +1,9 @@
 import { z } from "zod";
+import { optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
+import { BlockTypeEnum } from "@/features/steps/blocks/schema";
+import { BlockStyle } from "@/features/steps/blocks/style";
 import { Step } from "@/features/steps/schema";
+import { Preload, Top } from "./top";
 import { Hex, HttpsUrl, Id, ImageMedia, newId } from "@/features/steps/shared/primitives";
 import { GA4_ID } from "@/features/tracking/ga4-events";
 
@@ -20,6 +24,8 @@ export const Theme = z.object({
   logo: ImageMedia.optional(),
   radius: z.number().int().min(0).max(32),
   background: PageBackground.optional(),
+  // Estilo padrão por tipo de bloco. O bloco vence o tipo, campo a campo; o tipo vence o tema.
+  blockStyles: z.partialRecord(BlockTypeEnum, BlockStyle).optional(),
 });
 export type Theme = z.infer<typeof Theme>;
 
@@ -51,14 +57,23 @@ function integrityIssues(doc: { steps: Step[]; offers: Offer[] }): Issue[] {
   }
   const offerIds = new Set(doc.offers.map((o) => o.id));
   doc.steps.forEach((step, index) => {
-    if (step.type === "question") {
-      for (const id of findDuplicates(step.options.map((o) => o.id))) {
+    const question = optionsOf(step);
+    if (question) {
+      for (const id of findDuplicates(question.options.map((o) => o.id))) {
         issues.push({ message: `Id de opção duplicado: ${id}`, path: ["steps", index, "options"] });
       }
     }
-    const offerId = step.type === "vsl" ? step.cta.offerId : step.type === "offerTimer" ? step.offerId : null;
+    const offerId = videoOf(step)?.cta.offerId ?? timerOf(step)?.offerId ?? null;
     if (offerId && !offerIds.has(offerId)) {
       issues.push({ message: `Oferta inexistente: ${offerId}`, path: ["steps", index] });
+    }
+    // Botão de checkout só abre oferta cadastrada.
+    if (step.type === "blocks") {
+      step.blocks.forEach((block, b) => {
+        if (block.type === "button" && block.action.type === "checkout" && !offerIds.has(block.action.offerId)) {
+          issues.push({ message: `Oferta inexistente: ${block.action.offerId}`, path: ["steps", index, "blocks", b, "action", "offerId"] });
+        }
+      });
     }
   });
   return issues;
@@ -75,6 +90,9 @@ export const QuizDocument = z
         allowBack: z.boolean().default(true),
         // "vsl": a página é só a VSL (os outros steps ficam guardados, mas não aparecem).
         mode: z.enum(["quiz", "vsl"]).default("quiz"),
+        // Topo (avisos, voltar, progresso) e preload: uma vez por quiz. Sem eles, a página é a de hoje.
+        top: Top.optional(),
+        preload: Preload.optional(),
       })
       .default({ showProgress: true, allowBack: true, mode: "quiz" }),
     tracking: z

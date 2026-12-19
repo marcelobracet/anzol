@@ -58,7 +58,7 @@ const UNMUTE_ANIMATIONS: { value: UnmuteButton["animation"]; label: string }[] =
 
 const ANIMATION_OPTIONS = CTA_ANIMATIONS.map((value) => ({ value, label: CTA_ANIMATION_LABELS[value] }));
 
-export function VslForm({ step, onChange, issues, offers, quizId, cloudName }: StepFormProps<VslStep>) {
+export function VslForm({ step, onChange, issues, offers, quizId, cloudName, inBlock }: StepFormProps<VslStep>) {
   const set = (patch: Partial<VslStep>) => onChange({ ...step, ...patch });
   const { cta, toast, progressBar, bannerStyle, pauseScreen, unmuteButton, liveViewers } = step;
   const setViewers = (patch: Partial<typeof liveViewers>) => set({ liveViewers: { ...liveViewers, ...patch } });
@@ -88,8 +88,12 @@ export function VslForm({ step, onChange, issues, offers, quizId, cloudName }: S
           />
         </div>
       )}
-      <TextField label="Headline (opcional)" value={step.headline} multiline onChange={(v) => set({ headline: v || undefined })} />
-      <TextField label="Descrição abaixo da headline (opcional)" value={step.subheadline} onChange={(v) => set({ subheadline: v || undefined })} />
+      {!inBlock && (
+        <>
+          <TextField label="Headline (opcional)" value={step.headline} multiline onChange={(v) => set({ headline: v || undefined })} />
+          <TextField label="Descrição abaixo da headline (opcional)" value={step.subheadline} onChange={(v) => set({ subheadline: v || undefined })} />
+        </>
+      )}
       <h3 className="text-sm font-semibold">Vídeo</h3>
       <SelectField label="Formato" value={step.aspect} options={ASPECTS} onChange={(aspect) => set({ aspect })} />
       <OptionalColorField label="Fundo da página" value={step.pageBackground} fallback="fundo do tema" onChange={(pageBackground) => set({ pageBackground })} />

@@ -6,6 +6,8 @@ import { CheckboxField, ColorField, NumberField, Section, SegmentedField, Select
 import { MediaField } from "../components/media-field";
 import { errorAt, type EditorIssue } from "../document-ops";
 import { applyPreset, THEME_PRESETS } from "../theme-presets";
+import type { Step } from "@/features/steps/schema";
+import { TopForm } from "./top-form";
 
 const PATTERNS = [
   { value: "none", label: "Liso" },
@@ -45,9 +47,10 @@ type Props = {
   onTracking: (tracking: QuizDocument["tracking"]) => void;
   issues?: EditorIssue[];
   cloudName?: string;
+  steps?: Step[];
 };
 
-export function ThemeForm({ theme, settings, onTheme, onSettings, tracking, onTracking, issues, cloudName }: Props) {
+export function ThemeForm({ theme, settings, onTheme, onSettings, tracking, onTracking, issues, cloudName, steps = [] }: Props) {
   const background = theme.background ?? NO_BACKGROUND;
   const setBackground = (patch: Partial<PageBackground>) => onTheme({ ...theme, background: { ...background, ...patch } });
   const presetOn = (preset: (typeof THEME_PRESETS)[number]) =>
@@ -145,6 +148,8 @@ export function ThemeForm({ theme, settings, onTheme, onSettings, tracking, onTr
         <CheckboxField label="Mostrar barra de progresso" checked={settings.showProgress} onChange={(showProgress) => onSettings({ ...settings, showProgress })} />
         <CheckboxField label="Permitir voltar" checked={settings.allowBack} onChange={(allowBack) => onSettings({ ...settings, allowBack })} />
       </Section>
+
+      <TopForm settings={settings} steps={steps} onSettings={onSettings} cloudName={cloudName} />
 
       <Section title="Rastreamento">
         <TextField

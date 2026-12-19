@@ -1,3 +1,4 @@
+import { interactiveOf, offersOf } from "@/features/steps/interactive";
 import { z } from "zod";
 import { CUTS, cutLabel, type Cut, type Segment } from "@/features/dashboard/breakdown";
 import { answerLabels, buildAnswerReport } from "@/features/dashboard/engagement";
@@ -105,6 +106,8 @@ function documentSummary(doc: QuizDocument) {
       oculta: !!s.hidden,
       ...(offerOf(s) ? { oferta: offerOf(s) } : {}),
       ...(s.review ? { estado: s.review.state === "ok" ? "tudo_certo" : "precisa_atencao", ...(s.review.note ? { nota: s.review.note } : {}) } : {}),
+      ...(s.type === "blocks" && interactiveOf(s) ? { interativo: interactiveOf(s)!.kind } : {}),
+      ...(s.type === "blocks" && offersOf(s).length ? { ofertas: offersOf(s) } : {}),
     })),
   };
 }
@@ -259,7 +262,7 @@ export const READ_TOOLS = {
     async run(args, { deps }) {
       const quiz = await loadQuiz(deps, args.quizId);
       const r = await report(deps, quiz, queryOf(args, deps.now()));
-      return { videos: r.retentions.map(({ step, retention }) => ({ stepId: step.id, etapa: step.name, cta_em_segundos: step.cta.showAt, ...retention })) };
+      return { videos: r.retentions.map(({ step, ctaAt, retention }) => ({ stepId: step.id, etapa: step.name, cta_em_segundos: ctaAt, ...retention })) };
     },
   }),
 

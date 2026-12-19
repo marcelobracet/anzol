@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import { imageUrl } from "@/features/media/cloudinary";
 import { MediaView } from "@/features/media/components/media-view";
+import { gaStepType, interactiveOf, optionsOf, videoOf } from "@/features/steps/interactive";
 import { StepView } from "@/features/steps/registry";
 import { ConsentBanner } from "@/features/tracking/client/consent-banner";
 import { useTracker } from "@/features/tracking/client/use-tracker";
@@ -12,6 +13,7 @@ import { interpolate } from "../interpolate";
 import { initialState, playableSteps, progress, reduce, type QuizAction } from "../engine";
 import { backgroundStyle, stepBackgroundStyle } from "../page-style";
 import { PageBanner } from "./page-banner";
+import { QuizTop } from "./quiz-top";
 
 const BACKGROUND_WIDTH = 1600;
 
@@ -50,6 +52,7 @@ export function QuizPlayer({
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
   const [lead, setLead] = useState<{ firstName?: string }>();
+  const [seenSteps] = useState(() => new Set<string>());
   // Ref para `track` não mudar de identidade a cada render (steps é recalculado sempre).
   const stepsRef = useRef(steps);
   useEffect(() => {
@@ -57,7 +60,7 @@ export function QuizPlayer({
   });
   const describeStep = useCallback((stepId: string) => {
     const index = stepsRef.current.findIndex((s) => s.id === stepId);
-    return index < 0 ? undefined : { id: stepId, type: stepsRef.current[index].type, index };
+    return index < 0 ? undefined : { id: stepId, type: gaStepType(stepsRef.current[index]), index };
   }, []);
   const tracker = useTracker({
     enabled: Boolean(tracking),
@@ -79,7 +82,7 @@ export function QuizPlayer({
     if (!current || trackedIndex.current === state.index) return;
     // Avançou: registra a resposta da pergunta que ficou para trás (a última vale se a pessoa voltar e mudar).
     const previous = trackedIndex.current === null ? undefined : steps[trackedIndex.current];
-    if (previous?.type === "question" && trackedIndex.current! < state.index) {
+    if (previous && optionsOf(previous) && trackedIndex.current! < state.index) {
       const optionIds = state.answers[previous.id];
       if (optionIds?.length) void track("answer", previous.id, { optionIds });
     }
@@ -89,7 +92,7 @@ export function QuizPlayer({
       void track("quiz_start", current.id);
     }
     void track("step_view", current.id);
-    if (current.type === "vsl") void track("vsl_view", current.id);
+    if (videoOf(current)) void track("vsl_view", current.id);
   }, [state.index, state.answers, current, track, steps]);
 
   useEffect(() => {
@@ -108,19 +111,37 @@ export function QuizPlayer({
   const index = Math.min(state.index, steps.length - 1);
   const step = steps[index];
   if (!step) return null;
-  const canGoBack = allowBack && index > 0 && step.type !== "loading";
+  const canGoBack = allowBack && index > 0 && interactiveOf(step)?.kind !== "loading";
   // Página de VSL única: sem voltar nem barra do quiz, coluna mais larga para a headline.
-  const vslPage = steps.length === 1 && step.type === "vsl";
+  const vslPage = steps.length === 1 && Boolean(videoOf(step));
+  const video = videoOf(step);
   const background = doc.theme.background;
   const backgroundImage = background?.image && cloudName ? imageUrl(cloudName, background.image.publicId, BACKGROUND_WIDTH) : undefined;
   const stepImage = step.background?.image && cloudName ? imageUrl(cloudName, step.background.image.publicId, BACKGROUND_WIDTH) : undefined;
 
   return (
     <div style={{ ...backgroundStyle(background, backgroundImage), ...stepBackgroundStyle(step, stepImage) }} className={`flex w-full flex-col ${embedded ? "min-h-full" : "min-h-dvh"}`}>
-      {step.type === "vsl" && step.banner && (
-        <PageBanner text={interpolate(step.banner, { steps, answers: state.answers, lead })} style={step.bannerStyle} cloudName={cloudName} />
+      {video?.banner && (
+        <PageBanner text={interpolate(video.banner, { steps, answers: state.answers, lead })} style={video.bannerStyle} cloudName={cloudName} />
       )}
     <div className={`mx-auto flex w-full flex-1 flex-col px-4 ${vslPage ? "max-w-3xl pb-10" : "max-w-md"}`}>
+      {doc.settings.top ? (
+        <QuizTop
+          top={doc.settings.top}
+          steps={steps}
+          index={index}
+          state={state}
+          showProgress={showProgress}
+          allowBack={allowBack}
+          canGoBack={canGoBack}
+          vslPage={vslPage}
+          logo={doc.theme.logo}
+          cloudName={cloudName}
+          locale={locale}
+          onBack={() => dispatch({ type: "back" })}
+        />
+      ) : (
+      <>
       {(!vslPage || doc.theme.logo) && (
       <header className="flex h-14 items-center gap-3">
         <button
@@ -149,6 +170,8 @@ export function QuizPlayer({
           />
         </div>
       )}
+      </>
+      )}
       <main ref={mainRef} key={step.id} className="flex flex-1 flex-col pt-6 [&_h1]:outline-none">
         <StepView
           step={step}
@@ -165,6 +188,8 @@ export function QuizPlayer({
             purchasesEndpoint,
             track,
             onLead: (firstName) => setLead({ firstName }),
+            blockStyles: doc.theme.blockStyles,
+            seenSteps,
           }}
         />
       </main>

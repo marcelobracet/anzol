@@ -1,9 +1,21 @@
+import { interactiveOf, optionsOf, timerOf, videoOf } from "@/features/steps/interactive";
+import { withColumns } from "@/features/steps/blocks/rules";
+import type { Step } from "@/features/steps/schema";
 import type { QuizDocument } from "./schema";
 
 export type PublishIssue = { code: string; stepId?: string; message: string };
 
 // Steps que encerram o quiz: resultado (simples ou em blocos), VSL ou timer (cujo botão leva ao checkout).
 const FINAL_STEP_TYPES = new Set(["result", "blocks", "vsl", "offerTimer"]);
+
+// Blocos encerra sem interativo (como hoje), com resultado, vídeo ou contador, ou com botão de checkout.
+// Com opções, formulário ou carregamento e sem checkout, a pessoa ficaria parada.
+function endsQuiz(step: QuizDocument["steps"][number]): boolean {
+  if (step.type !== "blocks") return FINAL_STEP_TYPES.has(step.type);
+  const kind = interactiveOf(step)?.kind;
+  if (!kind || kind === "result" || kind === "video" || kind === "timer") return true;
+  return step.blocks.some((b) => b.type === "button" && b.action.type === "checkout");
+}
 
 // Marcações do playbook no nome da etapa (docs/mcp-contrato.md): etapa copiada de outro funil
 // só publica depois que alguém troca o conteúdo e tira a marcação.
@@ -25,9 +37,40 @@ function markerMessage(marker: string, position: number): string {
   return `Etapa ${position}: ${what}. Depois de resolver, apague ${marker} do nome da etapa.`;
 }
 
+// Regra por resposta precisa apontar para uma pergunta visível que vem antes, com opções que existem.
+function blockRuleIssues(doc: QuizDocument): PublishIssue[] {
+  const issues: PublishIssue[] = [];
+  doc.steps.forEach((step, index) => {
+    if (step.type !== "blocks" || step.hidden) return;
+    for (const block of withColumns(step.blocks)) {
+      const when = block.rules && "when" in block.rules ? block.rules.when : undefined;
+      if (!when) continue;
+      const at = doc.steps.findIndex((s) => s.id === when.stepId);
+      const target = at >= 0 ? doc.steps[at] : undefined;
+      const options = target && optionsOf(target);
+      const ok = target && !target.hidden && at < index && options && when.optionIds.every((id) => options.options.some((o) => o.id === id));
+      if (!ok) {
+        issues.push({
+          code: "block-rule-invalid",
+          stepId: step.id,
+          message: `Etapa ${index + 1}: um bloco aparece por uma resposta que não existe, está oculta ou vem depois. Troque a regra na aba Regras do bloco.`,
+        });
+      }
+    }
+  });
+  return issues;
+}
+
+// Fotos de depoimento da etapa: a Prova social ou os blocos de depoimento.
+function testimonialItems(step: Step) {
+  if (step.type === "socialProof") return step.items;
+  if (step.type === "blocks") return withColumns(step.blocks).flatMap((b) => (b.type === "testimonials" ? b.items : []));
+  return [];
+}
+
 // Regras de negócio que só valem na publicação. O rascunho pode estar incompleto.
 export function validateForPublish(doc: QuizDocument, now: Date = new Date()): PublishIssue[] {
-  const issues: PublishIssue[] = playbookMarkerIssues(doc);
+  const issues: PublishIssue[] = [...playbookMarkerIssues(doc), ...blockRuleIssues(doc)];
   const visible = doc.steps.filter((s) => !s.hidden);
   if (visible.length === 0) {
     return [...issues, { code: "no-visible-steps", message: "O quiz precisa de ao menos um step visível" }];
@@ -36,17 +79,16 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
   const offers = new Map(doc.offers.map((o) => [o.id, o]));
 
   for (const step of visible) {
-    if (step.type === "socialProof") {
-      for (const item of step.items.filter((i) => !i.consentConfirmed)) {
-        issues.push({
-          code: "social-proof-consent",
-          stepId: step.id,
-          message: `Depoimento ${item.id} sem consentimento confirmado`,
-        });
-      }
+    for (const item of testimonialItems(step).filter((i) => !i.consentConfirmed)) {
+      issues.push({
+        code: "social-proof-consent",
+        stepId: step.id,
+        message: `Depoimento ${item.id} sem consentimento confirmado`,
+      });
     }
-    if (step.type === "offerTimer") {
-      const promo = offers.get(step.offerId)?.promo;
+    const timer = timerOf(step);
+    if (timer) {
+      const promo = offers.get(timer.offerId)?.promo;
       if (!promo) {
         issues.push({
           code: "offer-timer-without-expiry",
@@ -64,14 +106,14 @@ export function validateForPublish(doc: QuizDocument, now: Date = new Date()): P
   }
 
   if (doc.settings.mode === "vsl") {
-    if (!visible.some((s) => s.type === "vsl")) {
+    if (!visible.some((s) => videoOf(s))) {
       issues.push({ code: "vsl-mode-without-vsl", message: "No modo só VSL, o quiz precisa de um step VSL visível" });
     }
     return issues;
   }
 
   const last = visible[visible.length - 1];
-  if (!FINAL_STEP_TYPES.has(last.type)) {
+  if (!endsQuiz(last)) {
     issues.push({
       code: "invalid-final-step",
       stepId: last.id,

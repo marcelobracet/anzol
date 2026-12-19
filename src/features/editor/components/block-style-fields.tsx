@@ -20,11 +20,11 @@ import {
   type TextStyle,
   type TextVariant,
 } from "@/features/steps/blocks/style";
-import type { Step } from "@/features/steps/schema";
 import { CheckboxField, NumberField, Section, SegmentedField, SelectField, TextField } from "./fields";
 import { MediaField } from "./media-field";
 
-type QuestionStep = Extract<Step, { type: "question" }>;
+// Pergunta de onde sai a resposta: etapa Pergunta ou etapa de blocos com Opções.
+type QuestionStep = { id: string; name: string; options: { id: string; label: string }[] };
 type MediaBlock = Extract<Block, { type: "media" }>;
 
 const PRESET_LABELS: Record<TextPreset, string> = { titulo: "Título grande", subtitulo: "Subtítulo", corpo: "Corpo", legenda: "Legenda" };

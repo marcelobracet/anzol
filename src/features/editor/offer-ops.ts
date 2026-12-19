@@ -1,4 +1,5 @@
 import type { Offer, QuizDocument } from "@/features/quiz/document/schema";
+import { offersOf } from "@/features/steps/interactive";
 import { newId } from "@/features/steps/shared/primitives";
 
 // Nasce com URL vazia: o editor marca o campo até ser preenchido.
@@ -13,9 +14,7 @@ export function updateOffer(doc: QuizDocument, offer: Offer): QuizDocument {
 
 // Quantas etapas (VSL e Oferta com prazo) apontam para a oferta.
 export function offerUsage(doc: QuizDocument, offerId: string): number {
-  return doc.steps.filter(
-    (s) => (s.type === "vsl" && s.cta.offerId === offerId) || (s.type === "offerTimer" && s.offerId === offerId),
-  ).length;
+  return doc.steps.filter((s) => offersOf(s).includes(offerId)).length;
 }
 
 export function offerInUse(doc: QuizDocument, offerId: string): boolean {
