@@ -11,7 +11,7 @@ As tarefas 2 a 7 mexem em `steps/blocks/schema.ts`: uma de cada vez.
 | 3 | Botão em bloco, Selo no fluxo e estilo comum (abas Estilo e Regras) | spec, 1 | sonnet | em revisão (feat/blocos-3-botao-estilo) |
 | 2 | Bloco Opções, converter Pergunta, Funil, Respostas, CSV, GA4 e `track-service.ts` | 1, 3 | sonnet | em revisão (feat/blocos-2-opcoes) |
 | 4 | Topo compartilhado: avisos, voltar, progresso. Preload. `editar_navegacao` do MCP sem apagar o topo | spec, 3 | sonnet | em revisão (feat/blocos-4-topo-preload) |
-| 5 | Bloco Porcentagens | 3 | sonnet | na fila |
+| 5 | Bloco Porcentagens | 3 | sonnet | em revisão (feat/blocos-5-porcentagens) |
 | 6 | Formulário, Carregamento e Contador em bloco | 2 | sonnet | na fila |
 | 7 | Vídeo, Resultado e Depoimentos em bloco; converter Informação (`externalImage`) | 6 | sonnet | na fila |
 | 8 | Espaço, Divisor, Colunas e Selo nos cantos; tirar os tipos antigos do menu | 7 | sonnet | na fila |

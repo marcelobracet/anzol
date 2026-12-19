@@ -194,7 +194,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
                   📌 Imagem fixa: arraste direto na tela
                 </div>
               ) : (
-                <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} stepId={step.id} />
+                <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} stepId={step.id} loopPreview />
               )}
             </div>
           </div>,
