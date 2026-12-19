@@ -26,7 +26,7 @@ export const AUTOR_SCRIPT = "script:tudo-em-blocos";
  * (quem estiver editando ao mesmo tempo não perde nada: vira "conflito" e fica para a próxima rodada) e
  * entra no histórico do rascunho, de onde dá para desfazer pelo Studio.
  */
-export async function converterRascunhos(deps: RascunhosDeps, opcoes: { aplicar: boolean }): Promise<LinhaConversao[]> {
+export async function converterRascunhos(deps: RascunhosDeps, opcoes: { aplicar: boolean; autor?: string }): Promise<LinhaConversao[]> {
   const linhas: LinhaConversao[] = [];
   for (const resumo of await deps.list()) {
     const base = { quizId: resumo.id, nome: resumo.name };
@@ -43,7 +43,7 @@ export async function converterRascunhos(deps: RascunhosDeps, opcoes: { aplicar:
         continue;
       }
       const salvo = await deps.saveDraft(quiz.id, doc, quiz.draftRevision, {
-        autor: AUTOR_SCRIPT,
+        autor: opcoes.autor ?? AUTOR_SCRIPT,
         origem: "editor",
         resumo: `Tudo em blocos: ${converted} etapa(s) convertida(s), mesmo id`,
       });
