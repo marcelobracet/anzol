@@ -14,6 +14,7 @@ import { needsOffer, newBlock, withOffer } from "@/features/steps/blocks/templat
 import { optionsOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import { FixedImage } from "./fixed-image";
+import { SpacingOverlay } from "./spacing-overlay";
 
 type Props = {
   step: BlocksStep;
@@ -52,6 +53,16 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
     return q && s.id !== step.id && uses(s.id) ? [{ id: s.id, name: s.name, options: q.options }] : [];
   });
   const updateBlock = (next: Block) => onChange({ ...step, blocks: blocks.map((b) => (b.id === next.id ? next : b)) });
+  const gap = step.gap ?? 16;
+  // Clique numas colunas escolhe o bloco de dentro que está embaixo do ponteiro (o conteúdo não recebe clique).
+  const pick = (block: Block, e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
+    if (block.type !== "columns") return onActiveBlock(block.id);
+    const inner = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-block-id]")].find((el) => {
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    onActiveBlock(inner?.dataset.blockId ?? block.id);
+  };
 
   // Soltar em cima de um bloco também vale: metade de cima entra antes dele, metade de baixo depois.
   // Os vãos são finos demais quando o celular da prévia está reduzido.
@@ -87,8 +98,10 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
       onDragLeave={() => setOver((o) => (o === index ? null : o))}
       onDrop={drop(index)}
       className={`flex items-center justify-center rounded-md text-[11px] font-semibold transition-all ${
-        over === index ? "h-8 bg-[var(--q-primary)] text-[var(--q-on-primary)]" : last ? "min-h-6 flex-1" : "h-3"
+        over === index ? "h-8 bg-[var(--q-primary)] text-[var(--q-on-primary)]" : last ? "min-h-6 flex-1" : ""
       }`}
+      // O vão tem a altura do espaço entre blocos da etapa: a prévia fica do tamanho da página.
+      style={over === index || last ? undefined : { height: Math.max(gap, 6) }}
     >
       {over === index && "Soltar aqui"}
     </div>
@@ -146,6 +159,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
       )}
       <div ref={areaRef} className="relative flex flex-1 flex-col">
       {blocks.map((block, i) => {
+        const inner = block.type === "columns" && block.columns.some((c) => c.some((b) => b.id === activeBlockId));
         const active = block.id === activeBlockId;
         return [
           zone(i),
@@ -167,7 +181,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
               if (over !== index) setOver(index);
             }}
             onDrop={(e) => drop(indexAt(e, i))(e)}
-            onClick={() => onActiveBlock(block.id)}
+            onClick={(e) => pick(block, e)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -175,12 +189,13 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
               }
             }}
             className={`cursor-grab rounded-[calc(var(--q-radius)+4px)] outline-2 outline-offset-4 active:cursor-grabbing ${
-              active ? "outline outline-[#2d5bff]" : "hover:outline hover:outline-[#2d5bff]/40"
+              active ? "outline outline-[#2d5bff]" : inner ? "outline outline-dashed outline-[#2d5bff]/50" : "hover:outline hover:outline-[#2d5bff]/40"
             }`}
           >
-            <div className="pointer-events-none relative">
+            {/* flow-root: a margem do bloco fica dentro da área clicável, sem vazar para o vizinho. */}
+            <div className="pointer-events-none relative flow-root">
               {hasRules(block) && (
-                <span className="absolute -top-2 right-0 z-10 rounded-full bg-[#2d5bff] px-2 py-0.5 text-[10px] font-semibold text-white" title="Tem regra de exibição: use Testar como a pessoa">
+                <span data-chrome="" className="absolute -top-2 right-0 z-10 rounded-full bg-[#2d5bff] px-2 py-0.5 text-[10px] font-semibold text-white" title="Tem regra de exibição: use Testar como a pessoa">
                   Regra
                 </span>
               )}
@@ -199,6 +214,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
               ) : (
                 <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} stepId={step.id} loopPreview />
               )}
+              {(active || inner) && <SpacingOverlay targetId={inner ? activeBlockId! : undefined} watch={block} />}
             </div>
           </div>,
         ];

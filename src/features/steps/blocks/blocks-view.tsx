@@ -39,6 +39,7 @@ import {
   fixedPlacementCss,
   hasImageStyle,
   imageBoxCss,
+  marginCss,
   imageCropVars,
   imageFigureCss,
   isFixed,
@@ -217,8 +218,21 @@ type BlockViewProps = {
   buttons?: ButtonHandlers;
 };
 
-export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview, runtime, isLast }: BlockViewProps) {
-  const look = resolveStyle(blockStyles, block);
+// Margem fica numa caixa por fora do bloco: vale igual para todo tipo, e o bloco sem margem sai com o HTML de antes.
+export function BlockView(props: BlockViewProps) {
+  const look = resolveStyle(props.blockStyles, props.block);
+  const margin = marginCss(look);
+  const content = <BlockContent {...props} look={look} />;
+  return margin ? (
+    <div data-q-margin="" className="flow-root" style={margin}>
+      {content}
+    </div>
+  ) : (
+    content
+  );
+}
+
+function BlockContent({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview, runtime, isLast, look }: BlockViewProps & { look: BlockStyle | undefined }) {
   switch (block.type) {
     case "title": {
       const { style, className } = boxed(look);
@@ -329,9 +343,17 @@ function ColumnsView({ block, ctx, cloudName, blockStyles, locale, look, loopPre
     <div className={cx("grid", className)} style={{ ...style, gridTemplateColumns: template, gap: block.gap }}>
       {block.columns.map((column, i) => (
         <div key={i} className="grid min-w-0 content-start gap-4">
-          {column.map((inner) => (
-            <BlockView key={inner.id} block={inner} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} loopPreview={loopPreview} />
-          ))}
+          {column.map((inner) => {
+            const view = <BlockView key={inner.id} block={inner} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} loopPreview={loopPreview} />;
+            // Na prévia do Studio, cada bloco da coluna é um elemento que se escolhe com um clique.
+            return loopPreview ? (
+              <div key={inner.id} data-block-id={inner.id} className="min-w-0">
+                {view}
+              </div>
+            ) : (
+              view
+            );
+          })}
         </div>
       ))}
     </div>
@@ -470,7 +492,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
 
   return (
     <StepFlowContext.Provider value={flowApi}>
-      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={FONT_VARS}>
+      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={step.gap === undefined ? FONT_VARS : { ...FONT_VARS, gap: step.gap }}>
         {inline.filter(shown).map((block, i) => (
           <BlockView
             key={block.id}

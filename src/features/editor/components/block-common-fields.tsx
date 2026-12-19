@@ -52,11 +52,12 @@ export function BoxStyleFields({ block, style, onChange, onApplyToAll }: BoxProp
           <OptionalColorField label="Fundo desativado" value={s.disabledBackground === "tema" ? undefined : s.disabledBackground} fallback="o mesmo, apagado" onChange={(disabledBackground) => set({ disabledBackground })} />
         </>
       )}
-      <div className="grid grid-cols-3 gap-2">
-        {!isMedia && <NumberField label="Largura (%)" value={s.width} min={20} max={100} onChange={(width) => set({ width: clampInt(width, 20, 100) })} />}
-        {!isMedia && <NumberField label="Altura mín. (px)" value={s.minHeight} min={24} max={400} onChange={(minHeight) => set({ minHeight: clampInt(minHeight, 24, 400) })} />}
-        <NumberField label="Espaço interno" value={s.padding} min={0} max={64} onChange={(padding) => set({ padding: clampInt(padding, 0, 64) })} />
-      </div>
+      {!isMedia && (
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField label="Largura (%)" value={s.width} min={20} max={100} onChange={(width) => set({ width: clampInt(width, 20, 100) })} />
+          <NumberField label="Altura mín. (px)" value={s.minHeight} min={24} max={400} onChange={(minHeight) => set({ minHeight: clampInt(minHeight, 24, 400) })} />
+        </div>
+      )}
       {!isMedia && (
         <div className="grid grid-cols-3 gap-2">
           <NumberField label="Cantos (px)" value={s.radius} min={0} max={64} onChange={(radius) => set({ radius: clampInt(radius, 0, 64) })} />

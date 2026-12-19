@@ -3,7 +3,7 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { ChevronDown, Copy, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { ICONS } from "@/features/steps/blocks/blocks-view";
 import { countWithColumns, DRAG_NEW, MAX_BLOCKS } from "@/features/steps/blocks/ops";
 import { BLOCK_ICONS, COLUMN_BLOCK_TYPES, type Block, type BlockIcon, type BlocksStep, type BlockType, type ColumnBlock } from "@/features/steps/blocks/schema";
@@ -13,6 +13,7 @@ import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
 import type { BlockStyle } from "@/features/steps/blocks/style";
 import { BoxStyleFields, RulesFields } from "../components/block-common-fields";
+import { SpacingFields } from "../components/spacing-fields";
 import { CheckboxField, ItemList, NumberField, SegmentedField, SelectField, SortableItem, TextField } from "../components/fields";
 import { MediaField } from "../components/media-field";
 import { VoiceNoteField } from "../components/voice-note-field";
@@ -403,7 +404,10 @@ type InnerFields = Omit<FieldsProps, "block" | "update">;
 
 // Colunas: cada uma com a própria lista de blocos de conteúdo. O limite de 30 conta os de dentro.
 function ColumnsFields({ block, update, fields, total }: { block: ColumnsBlock; update: (b: Block) => void; fields: InnerFields; total?: number }) {
-  const [open, setOpen] = useState<string | null>(null);
+  // O bloco de dentro aberto é o mesmo da prévia: clicar nele lá abre aqui, com as abas de qualquer bloco.
+  const { activeId, select } = useContext(EditorContext);
+  const open = activeId;
+  const setOpen = (id: string | null) => select(id ?? block.id);
   const full = (total ?? 0) >= MAX_BLOCKS;
   const setColumn = (i: number, column: ColumnBlock[]) => update({ ...block, columns: block.columns.map((c, j) => (j === i ? column : c)) });
   const setCount = (count: number) => {
@@ -444,7 +448,7 @@ function ColumnsFields({ block, update, fields, total }: { block: ColumnsBlock; 
                   <Trash2 className="size-3.5" aria-hidden />
                 </button>
               </div>
-              {open === inner.id && <BlockFields {...fields} block={inner} update={(next) => setColumn(i, column.map((b, j) => (j === k ? (next as ColumnBlock) : b)))} />}
+              {open === inner.id && <BlockEditor {...fields} block={inner} update={(next) => setColumn(i, column.map((b, j) => (j === k ? (next as ColumnBlock) : b)))} />}
             </div>
           ))}
           {column.length < 6 && !full && (
@@ -541,16 +545,36 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-// As mesmas três abas em todo bloco.
-function BlockEditor(props: FieldsProps & { previous: RuleQuestion[]; onApplyToAll?: (style: BlockStyle) => void }) {
-  const { block, update, previous, onApplyToAll, questions } = props;
-  const [tab, setTab] = useState<Tab>("content");
+// Remove chaves vazias do estilo; sem nada, o bloco volta a seguir o tema.
+const cleanStyle = (style: BlockStyle | undefined): BlockStyle | undefined => {
+  if (!style) return undefined;
+  const entries = Object.entries(style).filter(([, v]) => v !== undefined);
+  return entries.length ? (Object.fromEntries(entries) as BlockStyle) : undefined;
+};
+
+// O que vale para todos os blocos abertos da etapa, inclusive os de dentro das colunas.
+type EditorShared = {
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+  activeId: string | null;
+  select: (id: string | null) => void;
+  previous: RuleQuestion[];
+  onApplyToAll?: (type: BlockType, style: BlockStyle) => void;
+};
+const EditorContext = createContext<EditorShared>({ tab: "content", setTab: () => {}, activeId: null, select: () => {}, previous: [] });
+
+// As mesmas três abas em todo bloco. A aba escolhida vale para o próximo bloco clicado: quem está mexendo no
+// estilo clica de elemento em elemento na prévia e continua no Estilo.
+function BlockEditor(props: FieldsProps) {
+  const { block, update, questions } = props;
+  const { tab, setTab, previous, onApplyToAll } = useContext(EditorContext);
   const style = ("style" in block ? block.style : undefined) as BlockStyle | undefined;
-  const setStyle = (next: BlockStyle | undefined) => update({ ...block, style: next } as Block);
+  const setStyle = (next: BlockStyle | undefined) => update({ ...block, style: cleanStyle(next) } as Block);
+  const hasStyle = block.type !== "spacer";
   return (
     <>
       <div role="tablist" aria-label="Seções do bloco" className="flex rounded-md border p-0.5 text-xs font-medium">
-        {TABS.map(([value, label]) => (
+        {TABS.filter(([value]) => value !== "style" || hasStyle).map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -563,12 +587,13 @@ function BlockEditor(props: FieldsProps & { previous: RuleQuestion[]; onApplyToA
           </button>
         ))}
       </div>
-      {tab === "content" && <BlockFields {...props} />}
-      {tab === "style" && (
+      {(tab === "content" || (tab === "style" && !hasStyle)) && <BlockFields {...props} />}
+      {tab === "style" && hasStyle && (
         <>
           {block.type === "media" && <ImageStyleFields block={block} onChange={update} />}
           <TextStyleFields style={style} onChange={(next) => setStyle(next as BlockStyle | undefined)} />
-          <BoxStyleFields block={block} style={style} onChange={setStyle} onApplyToAll={onApplyToAll && style ? () => onApplyToAll(style) : undefined} />
+          <SpacingFields key={block.id} style={style} onChange={setStyle} />
+          <BoxStyleFields block={block} style={style} onChange={setStyle} onApplyToAll={onApplyToAll && style ? () => onApplyToAll(block.type, style) : undefined} />
         </>
       )}
       {tab === "rules" && (
@@ -582,12 +607,16 @@ function BlockEditor(props: FieldsProps & { previous: RuleQuestion[]; onApplyToA
   );
 }
 
+// Bloco aberto dentro de umas colunas: o bloco de colunas fica aberto junto.
+const holds = (block: Block, id: string | null) => block.type === "columns" && id !== null && block.columns.some((c) => c.some((b) => b.id === id));
+
 export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = [], offers, activeBlockId, onActiveBlock, onApplyStyleToAll }: StepFormProps<BlocksStep>) {
   const dndId = useId();
   const [localOpen, setLocalOpen] = useState<string | null>(step.blocks[0]?.id ?? null);
   // Com a prévia ligada, o bloco aberto vem de fora (clicar na prévia abre aqui).
   const open = onActiveBlock ? (activeBlockId ?? null) : localOpen;
   const setOpen = onActiveBlock ?? setLocalOpen;
+  const [tab, setTab] = useState<Tab>("content");
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -611,7 +640,8 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
     const created = newBlock(type);
     const block = withOffer(created, offers[0]?.id);
     if (total + countWithColumns([block]) > MAX_BLOCKS) return;
-    const at = open ? blocks.findIndex((b) => b.id === open) + 1 : blocks.length;
+    const openAt = blocks.findIndex((b) => b.id === open || holds(b, open));
+    const at = openAt >= 0 ? openAt + 1 : blocks.length;
     setBlocks([...blocks.slice(0, at), block, ...blocks.slice(at)]);
     setOpen(block.id);
   };
@@ -628,7 +658,10 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
     if (from >= 0 && to >= 0) setBlocks(arrayMove(blocks, from, to));
   };
 
+  const shared: EditorShared = { tab, setTab, activeId: open, select: setOpen, previous, onApplyToAll: onApplyStyleToAll };
+
   return (
+    <EditorContext.Provider value={shared}>
     <div className="grid gap-4">
       <details className="rounded-lg border bg-background p-3" open={blocks.length === 0}>
         <summary className="cursor-pointer text-sm font-semibold">Modelos</summary>
@@ -647,7 +680,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
             {blocks.map((block, index) => {
-              const expanded = open === block.id;
+              const expanded = open === block.id || holds(block, open);
               const update = (next: Block) => setBlocks(blocks.map((b) => (b.id === block.id ? next : b)));
               return (
                 <SortableItem key={block.id} id={block.id}>
@@ -689,14 +722,12 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
                             block={block}
                             update={update}
                             questions={questions}
-                            previous={previous}
                             cloudName={cloudName}
                             quizId={quizId}
                             steps={steps}
                             stepId={step.id}
                             offers={offers}
                             total={total}
-                            onApplyToAll={onApplyStyleToAll ? (style) => onApplyStyleToAll(block.type, style) : undefined}
                           />
                         </div>
                       )}
@@ -756,6 +787,15 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
         ]}
         onChange={(verticalAlign) => onChange({ ...step, verticalAlign: verticalAlign === "top" ? undefined : verticalAlign })}
       />
+      <NumberField
+        label="Espaço entre blocos (px)"
+        hint="Vazio: 16."
+        min={0}
+        max={64}
+        value={step.gap}
+        onChange={(gap) => onChange({ ...step, gap: gap === undefined ? undefined : Math.max(0, Math.min(64, Math.round(gap))) })}
+      />
     </div>
+    </EditorContext.Provider>
   );
 }

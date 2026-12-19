@@ -103,10 +103,6 @@ export function TextStyleFields({ style, onChange }: { style: TextStyle | undefi
           })}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <NumberField label="Espaço acima (px)" value={s.spaceAbove} min={0} max={96} onChange={(spaceAbove) => set({ spaceAbove: spaceAbove ? Math.min(96, Math.max(0, Math.round(spaceAbove))) : undefined })} />
-        <NumberField label="Espaço abaixo (px)" value={s.spaceBelow} min={0} max={96} onChange={(spaceBelow) => set({ spaceBelow: spaceBelow ? Math.min(96, Math.max(0, Math.round(spaceBelow))) : undefined })} />
-      </div>
     </Section>
   );
 }
