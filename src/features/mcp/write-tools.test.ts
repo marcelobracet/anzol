@@ -199,8 +199,11 @@ describe("edição direta", () => {
     expect(store.audit.entries.at(-1)).toMatchObject({ tool: "adicionar_etapa", outcome: "ok", revisionBefore: revisao, revisionAfter: revisao + 1, quizId });
     revisao = add.revisao;
 
+    // Tudo em blocos: a Pergunta nasce como etapa de blocos (Título + Opções).
     const step = (await repo.findById(quizId))!.draftDocument.steps.find((s) => s.id === add.stepId)!;
-    const edited = await call("editar_etapa", { quizId, revisao, etapa: { ...step, title: "Qual é o seu objetivo?" } }, t);
+    if (step.type !== "blocks") throw new Error("esperava etapa de blocos");
+    const blocks = step.blocks.map((b) => (b.type === "title" ? { ...b, text: "Qual é o seu objetivo?" } : b));
+    const edited = await call("editar_etapa", { quizId, revisao, etapa: { ...step, blocks } }, t);
     expect(edited.ok).toBe(true);
     revisao = edited.revisao;
 
@@ -217,7 +220,7 @@ describe("edição direta", () => {
     expect(removed.ok).toBe(true);
     const doc = (await repo.findById(quizId))!.draftDocument;
     expect(doc.steps).toHaveLength(2);
-    expect(doc.steps[0]).toMatchObject({ type: "question", title: "Qual é o seu objetivo?" });
+    expect(doc.steps[0]).toMatchObject({ type: "blocks", blocks: expect.arrayContaining([expect.objectContaining({ type: "title", text: "Qual é o seu objetivo?" }), expect.objectContaining({ type: "options" })]) });
     // Quiz novo do MCP segue editável direto: sem proposta, e o histórico guarda cada escrita com origem mcp.
     expect(await propostasRepo.listar(quizId)).toEqual([]);
     expect(historico.entries.length).toBeGreaterThan(0);
