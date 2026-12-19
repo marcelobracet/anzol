@@ -6,6 +6,7 @@ import type { Block } from "@/features/steps/blocks/schema";
 import {
   BLOCK_FONTS,
   DEFAULT_FIXED_WIDTH,
+  FADE_EDGES,
   IMAGE_ALIGNS,
   IMAGE_ASPECTS,
   MAX_VARIANTS,
@@ -15,6 +16,7 @@ import {
   TEXT_SIZE,
   TEXT_WEIGHTS,
   isFixed,
+  type ImageEffects,
   type MediaVariant,
   type TextPreset,
   type TextStyle,
@@ -107,6 +109,15 @@ export function TextStyleFields({ style, onChange }: { style: TextStyle | undefi
   );
 }
 
+const FADE_LABELS: Record<(typeof FADE_EDGES)[number], string> = {
+  bottom: "Embaixo",
+  top: "Em cima",
+  left: "À esquerda",
+  right: "À direita",
+  vertical: "Em cima e embaixo",
+  horizontal: "Nas laterais",
+};
+
 const ASPECT_LABELS = { original: "Original", "1:1": "1:1", "4:5": "4:5", "16:9": "16:9" } as const;
 
 export function ImageStyleFields({ block, onChange }: { block: MediaBlock; onChange: (block: MediaBlock) => void }) {
@@ -117,6 +128,12 @@ export function ImageStyleFields({ block, onChange }: { block: MediaBlock; onCha
     onChange({ ...block, crop: next.x === 50 && next.y === 50 && next.zoom === 1 ? undefined : next });
   };
   const setFixed = (patch: Partial<NonNullable<typeof fixed>>) => fixed && onChange({ ...block, position: { ...fixed, ...patch } });
+  // Efeitos: campo vazio sai do documento; sem nenhum, a imagem volta ao caminho de antes.
+  const fx: ImageEffects = block.effects ?? {};
+  const setFx = (patch: Partial<ImageEffects>) => {
+    const next = Object.fromEntries(Object.entries({ ...fx, ...patch }).filter(([, v]) => v !== undefined)) as ImageEffects;
+    onChange({ ...block, effects: Object.keys(next).length ? next : undefined });
+  };
   const pct = (label: string, value: number, min: number, max: number, onValue: (n: number) => void, unit = "%") => (
     <label className="grid gap-1 text-sm">
       <span className="flex justify-between">
@@ -154,6 +171,38 @@ export function ImageStyleFields({ block, onChange }: { block: MediaBlock; onCha
           </div>
         )}
       </div>
+      <details className="rounded-md border p-2" open={Boolean(block.effects)}>
+        <summary className="cursor-pointer text-sm font-medium">Efeitos (esmaecer, cor, brilho)</summary>
+        <div className="mt-2 grid gap-2.5">
+          <SelectField
+            label="Esmaecer para o fundo"
+            value={fx.fade?.edge ?? "none"}
+            options={[{ value: "none", label: "Sem esmaecer" }, ...FADE_EDGES.map((edge) => ({ value: edge, label: FADE_LABELS[edge] }))]}
+            onChange={(edge) => setFx({ fade: edge === "none" ? undefined : { edge, size: fx.fade?.size ?? 30 } })}
+          />
+          {fx.fade && pct("Quanto esmaece", fx.fade.size, 5, 90, (size) => setFx({ fade: { ...fx.fade!, size } }))}
+          {pct("Opacidade", fx.opacity ?? 100, 10, 100, (opacity) => setFx({ opacity: opacity === 100 ? undefined : opacity }))}
+          {pct("Brilho", fx.brightness ?? 100, 30, 200, (brightness) => setFx({ brightness: brightness === 100 ? undefined : brightness }))}
+          {pct("Contraste", fx.contrast ?? 100, 30, 200, (contrast) => setFx({ contrast: contrast === 100 ? undefined : contrast }))}
+          {pct("Saturação", fx.saturate ?? 100, 0, 200, (saturate) => setFx({ saturate: saturate === 100 ? undefined : saturate }))}
+          {pct("Desfoque", fx.blur ?? 0, 0, 12, (blur) => setFx({ blur: blur || undefined }), "px")}
+          <CheckboxField label="Preto e branco" checked={Boolean(fx.grayscale)} onChange={(grayscale) => setFx({ grayscale: grayscale || undefined })} />
+          <div className="grid gap-1.5 text-sm">
+            <CheckboxField label="Cor por cima" checked={Boolean(fx.tint)} onChange={(on) => setFx({ tint: on ? { color: "#000000", opacity: 30 } : undefined })} />
+            {fx.tint && (
+              <div className="flex items-center gap-3">
+                <div className="grow">{pct("Intensidade", fx.tint.opacity, 5, 90, (opacity) => setFx({ tint: { ...fx.tint!, opacity } }))}</div>
+                <input type="color" aria-label="Cor por cima" value={fx.tint.color} onChange={(e) => setFx({ tint: { ...fx.tint!, color: e.target.value.toUpperCase() } })} className="size-7 rounded border" />
+              </div>
+            )}
+          </div>
+          {Boolean(block.effects) && (
+            <button type="button" className="justify-self-start rounded-md border px-2.5 py-1 text-xs hover:bg-muted" onClick={() => onChange({ ...block, effects: undefined })}>
+              Tirar os efeitos
+            </button>
+          )}
+        </div>
+      </details>
       <details className="rounded-md border p-2" open={Boolean(block.crop)}>
         <summary className="cursor-pointer text-sm font-medium">Recortar (enquadramento e zoom)</summary>
         <div className="mt-2 grid gap-2">

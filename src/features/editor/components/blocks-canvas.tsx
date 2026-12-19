@@ -169,7 +169,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
               Regra
             </span>
           )}
-          {block.type === "media" && !block.media ? (
+          {block.type === "media" && !block.media && !block.externalImage ? (
             <div className="flex h-32 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
               Imagem: escolha no painel
             </div>

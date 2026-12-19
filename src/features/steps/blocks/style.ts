@@ -121,6 +121,54 @@ export const CommonFields = { style: BlockStyle.optional(), rules: BlockRules.op
 // Bloco interativo não some por resposta: parte das pessoas não veria a pergunta e o Funil perderia a base.
 export const CommonInteractiveFields = { style: BlockStyle.optional(), rules: BlockRules.omit({ when: true }).optional() };
 
+// Efeitos da imagem. Esmaecer usa máscara: a imagem some para o fundo da página, qualquer que seja a cor dele.
+export const FADE_EDGES = ["bottom", "top", "left", "right", "vertical", "horizontal"] as const;
+export const ImageEffects = z.object({
+  fade: z.object({ edge: z.enum(FADE_EDGES), size: z.number().int().min(5).max(90) }).optional(), // size: % da imagem que esmaece
+  opacity: z.number().int().min(10).max(100).optional(), // %
+  brightness: z.number().int().min(30).max(200).optional(), // %, 100 = original
+  contrast: z.number().int().min(30).max(200).optional(),
+  saturate: z.number().int().min(0).max(200).optional(),
+  blur: z.number().min(0).max(12).optional(), // px
+  grayscale: z.boolean().optional(),
+  tint: z.object({ color: Hex, opacity: z.number().int().min(5).max(90) }).optional(), // cor por cima, %
+});
+export type ImageEffects = z.infer<typeof ImageEffects>;
+
+const FADE_MASK: Record<(typeof FADE_EDGES)[number], (s: number) => string> = {
+  bottom: (s) => `linear-gradient(to bottom, #000 ${100 - s}%, transparent)`,
+  top: (s) => `linear-gradient(to top, #000 ${100 - s}%, transparent)`,
+  left: (s) => `linear-gradient(to left, #000 ${100 - s}%, transparent)`,
+  right: (s) => `linear-gradient(to right, #000 ${100 - s}%, transparent)`,
+  vertical: (s) => `linear-gradient(to bottom, transparent, #000 ${s / 2}%, #000 ${100 - s / 2}%, transparent)`,
+  horizontal: (s) => `linear-gradient(to right, transparent, #000 ${s / 2}%, #000 ${100 - s / 2}%, transparent)`,
+};
+
+// CSS da caixa (máscara e opacidade) e da mídia (filtros). Sem efeito, `undefined` em cada parte.
+export function imageEffectsCss(e: ImageEffects | undefined): { box?: CSSProperties; media?: CSSProperties } {
+  if (!e) return {};
+  const box: CSSProperties = {};
+  if (e.fade) {
+    const mask = FADE_MASK[e.fade.edge](e.fade.size);
+    box.maskImage = mask;
+    box.WebkitMaskImage = mask;
+  }
+  if (e.opacity !== undefined && e.opacity < 100) box.opacity = e.opacity / 100;
+  const filters = [
+    e.brightness !== undefined && e.brightness !== 100 && `brightness(${e.brightness}%)`,
+    e.contrast !== undefined && e.contrast !== 100 && `contrast(${e.contrast}%)`,
+    e.saturate !== undefined && e.saturate !== 100 && `saturate(${e.saturate}%)`,
+    e.blur && `blur(${e.blur}px)`,
+    e.grayscale && "grayscale(1)",
+  ].filter(Boolean);
+  return {
+    box: Object.keys(box).length ? box : undefined,
+    media: filters.length ? { filter: filters.join(" ") } : undefined,
+  };
+}
+
+export const hasEffects = (e: ImageEffects | undefined) => Boolean(e && (imageEffectsCss(e).box || imageEffectsCss(e).media || e.tint));
+
 export const MediaStyle = {
   aspect: z.enum(IMAGE_ASPECTS).optional(),
   align: z.enum(IMAGE_ALIGNS).optional(),
@@ -128,6 +176,7 @@ export const MediaStyle = {
   border: ImageBorder.optional(),
   crop: ImageCrop.optional(),
   position: ImagePosition.optional(),
+  effects: ImageEffects.optional(),
 };
 
 export const StyleFields = { ...CommonFields, variants: z.array(TextVariant).max(MAX_VARIANTS).optional() };
@@ -226,13 +275,14 @@ export type MediaStyleProps = {
   border?: z.infer<typeof ImageBorder>;
   crop?: z.infer<typeof ImageCrop>;
   position?: ImagePosition;
+  effects?: ImageEffects;
 };
 
 export const isFixed = (p: ImagePosition | undefined): p is FixedPosition => p?.mode === "fixa";
 
 // Sem nenhum campo novo o bloco usa o caminho antigo, idêntico ao de antes.
 export function hasImageStyle(s: MediaStyleProps): boolean {
-  return Boolean((s.aspect && s.aspect !== "original") || s.align || s.radius !== undefined || s.border || s.crop);
+  return Boolean((s.aspect && s.aspect !== "original") || s.align || s.radius !== undefined || s.border || s.crop || hasEffects(s.effects));
 }
 
 export const aspectRatio = (aspect: MediaStyleProps["aspect"]) =>
