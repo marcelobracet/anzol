@@ -1,0 +1,286 @@
+{
+  "answerReport": [
+    {
+      "answered": 0,
+      "multiple": false,
+      "options": [
+        {
+          "id": "opt_18",
+          "label": "18-29",
+          "sessions": 0,
+          "share": 0
+        },
+        {
+          "id": "opt_30",
+          "label": "30+",
+          "sessions": 0,
+          "share": 0
+        }
+      ],
+      "stepId": "q_age",
+      "title": "Qual a sua idade?"
+    }
+  ],
+  "backgrounds": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {}
+  ],
+  "csv": "﻿data,nome,email,telefone,utm_source,utm_campaign,utm_content,etapas_vistas,Qual a sua idade?\r\n2026-12-01T00:00:00Z,,,,,,,8,18-29",
+  "engine": {
+    "advanceable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "answers": {
+      "q_age": [
+        "opt_18"
+      ]
+    },
+    "index": 7,
+    "score": 1,
+    "tags": {
+      "young": 1
+    }
+  },
+  "labels": [
+    {
+      "labels": [
+        "18-29"
+      ],
+      "stepId": "q_age",
+      "title": "Qual a sua idade?"
+    }
+  ],
+  "parsed": {
+    "offers": [
+      {
+        "fullPriceUrl": "https://pay.hotmart.com/ABC123",
+        "id": "offer_main",
+        "promo": {
+          "expiresAt": "2099-01-01T00:00:00Z",
+          "url": "https://pay.hotmart.com/ABC123?off=promo"
+        },
+        "provider": "hotmart"
+      }
+    ],
+    "schemaVersion": 1,
+    "settings": {
+      "allowBack": true,
+      "mode": "quiz",
+      "showProgress": true
+    },
+    "steps": [
+      {
+        "hidden": false,
+        "id": "q_age",
+        "layout": "list",
+        "name": "Idade",
+        "optionStyle": "card",
+        "options": [
+          {
+            "emoji": "🙂",
+            "id": "opt_18",
+            "label": "18-29",
+            "score": 1,
+            "tags": [
+              "young"
+            ]
+          },
+          {
+            "id": "opt_30",
+            "label": "30+",
+            "score": 2,
+            "tags": []
+          }
+        ],
+        "selection": {
+          "autoAdvance": true,
+          "mode": "single"
+        },
+        "title": "Qual a sua idade?",
+        "type": "question"
+      },
+      {
+        "body": "**93%** das pessoas…",
+        "ctaLabel": "Continuar",
+        "hidden": false,
+        "id": "info_1",
+        "name": "Explicação",
+        "title": "Você não está sozinho",
+        "type": "info"
+      },
+      {
+        "ctaLabel": "Quero também",
+        "hidden": false,
+        "id": "proof_1",
+        "items": [
+          {
+            "consentConfirmed": true,
+            "id": "dep_1",
+            "image": {
+              "alt": "",
+              "height": 900,
+              "kind": "image",
+              "publicId": "anzol/dep1",
+              "width": 600
+            }
+          }
+        ],
+        "layout": "carousel",
+        "name": "Depoimentos",
+        "type": "socialProof"
+      },
+      {
+        "ctaLabel": "Ver resultado",
+        "fields": {
+          "email": {
+            "enabled": true,
+            "label": "E-mail",
+            "required": true
+          },
+          "name": {
+            "enabled": true,
+            "label": "Nome",
+            "required": true
+          },
+          "phone": {
+            "enabled": false,
+            "label": "WhatsApp",
+            "required": false
+          }
+        },
+        "hidden": false,
+        "id": "lead_1",
+        "name": "Captura",
+        "title": "Para onde enviamos seu resultado?",
+        "type": "leadForm"
+      },
+      {
+        "hidden": false,
+        "id": "load_1",
+        "messages": [
+          {
+            "durationMs": 1200,
+            "text": "Cruzando dados…"
+          }
+        ],
+        "name": "Analisando",
+        "title": "Analisando suas respostas",
+        "type": "loading"
+      },
+      {
+        "ctaLabel": "Ver minha solução",
+        "fallback": {
+          "title": "Perfil iniciante"
+        },
+        "hidden": false,
+        "id": "result_1",
+        "name": "Resultado",
+        "type": "result",
+        "variants": [
+          {
+            "id": "var_high",
+            "title": "Perfil avançado",
+            "when": {
+              "min": 2,
+              "type": "scoreRange"
+            }
+          }
+        ]
+      },
+      {
+        "ctaLabel": "Continuar",
+        "expiredText": "A oferta promocional acabou",
+        "hidden": false,
+        "id": "timer_1",
+        "name": "Timer",
+        "offerId": "offer_main",
+        "title": "Oferta termina em",
+        "type": "offerTimer"
+      },
+      {
+        "aspect": "16:9",
+        "bannerStyle": {
+          "animation": "pulse",
+          "icon": "none"
+        },
+        "cta": {
+          "animation": "pulse",
+          "label": "Quero agora",
+          "offerId": "offer_main",
+          "showAt": 600,
+          "sticky": true
+        },
+        "hidden": false,
+        "id": "vsl_1",
+        "liveViewers": {
+          "base": 120,
+          "enabled": false,
+          "spread": 15
+        },
+        "name": "VSL",
+        "pauseScreen": {
+          "blur": false,
+          "opacity": 55
+        },
+        "progressBar": {
+          "enabled": true,
+          "k": 3
+        },
+        "toast": {
+          "enabled": true,
+          "leadSeconds": 30,
+          "windowHours": 48
+        },
+        "type": "vsl",
+        "unmuteButton": {
+          "animation": "pulse",
+          "overlayOpacity": 30,
+          "size": "lg",
+          "variant": "youtube"
+        },
+        "video": {
+          "kind": "video",
+          "libraryId": "123",
+          "provider": "bunny",
+          "videoId": "abc-def"
+        }
+      }
+    ],
+    "theme": {
+      "colors": {
+        "accent": "#F59E0B",
+        "background": "#FFFFFF",
+        "primary": "#E11D48",
+        "surface": "#F4F4F5",
+        "text": "#18181B"
+      },
+      "font": "inter",
+      "radius": 12
+    },
+    "tracking": {}
+  },
+  "playable": [
+    "q_age",
+    "info_1",
+    "proof_1",
+    "lead_1",
+    "load_1",
+    "result_1",
+    "timer_1",
+    "vsl_1"
+  ],
+  "publishIssues": []
+}

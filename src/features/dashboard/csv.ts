@@ -1,3 +1,4 @@
+import { optionsOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import { answerLabels } from "./engagement";
 import type { ResponseRow } from "./responses-types";
@@ -11,7 +12,7 @@ function cell(value: string | number | null | undefined): string {
 
 /** Uma linha por pessoa, uma coluna por pergunta (na ordem do quiz). */
 export function responsesCsv(steps: Step[], rows: ResponseRow[]): string {
-  const questions = steps.filter((s) => s.type === "question");
+  const questions = steps.filter((s) => optionsOf(s));
   const header = ["data", "nome", "email", "telefone", "utm_source", "utm_campaign", "utm_content", "etapas_vistas", ...questions.map((q) => (q.type === "question" ? q.title : ""))];
   const lines = rows.map((r) => {
     const labels = new Map(answerLabels(steps, r.answers).map((a) => [a.stepId, a.labels.join(" | ")]));

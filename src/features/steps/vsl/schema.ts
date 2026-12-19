@@ -45,15 +45,11 @@ export const UnmuteButton = z.object({
 });
 export type UnmuteButton = z.infer<typeof UnmuteButton>;
 
-export const VslStep = StepBase.extend({
-  type: z.literal("vsl"),
+export const vslCoreShape = {
   banner: Text.optional(), // faixa no topo da página
   bannerStyle: BannerStyle.default({ icon: "none", animation: "pulse" }),
   pauseScreen: PauseScreen.default({ opacity: 55, blur: false }),
   unmuteButton: UnmuteButton.default({ variant: "youtube", size: "lg", animation: "pulse", overlayOpacity: 30 }),
-  headline: Text.optional(),
-  subheadline: Text.optional(),
-  video: VideoMedia.optional(), // sem vídeo, mostra um espaço reservado
   aspect: z.enum(["16:9", "9:16"]).default("16:9"),
   accentColor: Hex.optional(), // padrão: theme.colors.accent
   pageBackground: Hex.optional(), // fundo próprio da página do vídeo (ex.: escuro); texto em contraste automático
@@ -77,8 +73,22 @@ export const VslStep = StepBase.extend({
     })
     .default({ enabled: true, leadSeconds: 30, windowHours: 48 }),
   liveViewers: LiveViewers.default({ enabled: false, base: 120, spread: 15 }), // "N assistindo agora"
-}).refine((s) => !s.toast.enabled || s.toast.leadSeconds <= s.cta.showAt, {
-  message: "toast.leadSeconds não pode ser maior que cta.showAt",
-  path: ["toast", "leadSeconds"],
-});
+};
+
+const toastRule = {
+  check: (s: { toast: { enabled: boolean; leadSeconds: number }; cta: { showAt: number } }) =>
+    !s.toast.enabled || s.toast.leadSeconds <= s.cta.showAt,
+  params: { message: "toast.leadSeconds não pode ser maior que cta.showAt", path: ["toast", "leadSeconds"] },
+};
+
+export const VslCore = z.object(vslCoreShape).refine(toastRule.check, toastRule.params);
+export type VslCore = z.infer<typeof VslCore>;
+
+export const VslStep = StepBase.extend({
+  type: z.literal("vsl"),
+  headline: Text.optional(),
+  subheadline: Text.optional(),
+  video: VideoMedia.optional(), // sem vídeo, mostra um espaço reservado
+  ...vslCoreShape,
+}).refine(toastRule.check, toastRule.params);
 export type VslStep = z.infer<typeof VslStep>;

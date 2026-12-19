@@ -1,0 +1,107 @@
+{
+  "answerReport": [],
+  "backgrounds": [
+    {}
+  ],
+  "csv": "﻿data,nome,email,telefone,utm_source,utm_campaign,utm_content,etapas_vistas\r\n2026-12-01T00:00:00Z,,,,,,,1",
+  "engine": {
+    "advanceable": [
+      true
+    ],
+    "answers": {},
+    "index": 0,
+    "score": 0,
+    "tags": {}
+  },
+  "labels": [],
+  "parsed": {
+    "offers": [
+      {
+        "fullPriceUrl": "https://pay.hotmart.com/DEMO123?checkoutMode=10",
+        "id": "offer_demo",
+        "productId": "DEMO123",
+        "promo": {
+          "expiresAt": "2099-01-01T00:00:00Z",
+          "url": "https://pay.hotmart.com/DEMO123?off=promo"
+        },
+        "provider": "hotmart"
+      }
+    ],
+    "schemaVersion": 1,
+    "settings": {
+      "allowBack": true,
+      "mode": "vsl",
+      "showProgress": true
+    },
+    "steps": [
+      {
+        "aspect": "9:16",
+        "banner": "Video gratuito · míralo hasta el final",
+        "bannerStyle": {
+          "animation": "pulse",
+          "icon": "compass",
+          "text": "#FFFFFF"
+        },
+        "cta": {
+          "animation": "pulse",
+          "label": "Quiero Pequeños Exploradores",
+          "offerId": "offer_demo",
+          "showAt": 3,
+          "sticky": true
+        },
+        "headline": "Las 3 etapas para que tu bebé aprenda a comer de todo, sin miedo y sin peleas",
+        "hidden": false,
+        "id": "vsl_es",
+        "liveViewers": {
+          "base": 120,
+          "enabled": false,
+          "spread": 15
+        },
+        "name": "VSL Pequeños Exploradores",
+        "pauseScreen": {
+          "blur": false,
+          "opacity": 100,
+          "overlay": "#7FA650"
+        },
+        "progressBar": {
+          "enabled": true,
+          "k": 3
+        },
+        "subheadline": "Mira este video antes de la próxima comida de tu bebé.",
+        "toast": {
+          "enabled": false,
+          "leadSeconds": 0,
+          "windowHours": 48
+        },
+        "type": "vsl",
+        "unmuteButton": {
+          "animation": "pulse",
+          "overlayOpacity": 30,
+          "size": "lg",
+          "variant": "youtube"
+        }
+      }
+    ],
+    "theme": {
+      "background": {
+        "glow": true,
+        "imageOverlay": 40,
+        "pattern": "grid"
+      },
+      "colors": {
+        "accent": "#D9603B",
+        "background": "#FFF9F2",
+        "primary": "#7FA650",
+        "surface": "#F6EDE2",
+        "text": "#4A2C1A"
+      },
+      "font": "poppins",
+      "radius": 14
+    },
+    "tracking": {}
+  },
+  "playable": [
+    "vsl_es"
+  ],
+  "publishIssues": []
+}

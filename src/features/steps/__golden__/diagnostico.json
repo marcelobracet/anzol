@@ -1,0 +1,294 @@
+{
+  "answerReport": [
+    {
+      "answered": 0,
+      "multiple": false,
+      "options": [
+        {
+          "id": "goal_money",
+          "label": "Ganhar mais dinheiro",
+          "sessions": 0,
+          "share": 0
+        },
+        {
+          "id": "goal_time",
+          "label": "Ter mais tempo livre",
+          "sessions": 0,
+          "share": 0
+        },
+        {
+          "id": "goal_both",
+          "label": "Os dois",
+          "sessions": 0,
+          "share": 0
+        }
+      ],
+      "stepId": "q_goal",
+      "title": "Qual é o seu principal objetivo?"
+    },
+    {
+      "answered": 0,
+      "multiple": true,
+      "options": [
+        {
+          "id": "b_focus",
+          "label": "Falta de foco",
+          "sessions": 0,
+          "share": 0
+        },
+        {
+          "id": "b_method",
+          "label": "Falta de método",
+          "sessions": 0,
+          "share": 0
+        },
+        {
+          "id": "b_time",
+          "label": "Pouco tempo",
+          "sessions": 0,
+          "share": 0
+        },
+        {
+          "id": "b_fear",
+          "label": "Medo de errar",
+          "sessions": 0,
+          "share": 0
+        }
+      ],
+      "stepId": "q_blockers",
+      "title": "O que mais te atrapalha hoje?"
+    }
+  ],
+  "backgrounds": [
+    {},
+    {},
+    {},
+    {},
+    {}
+  ],
+  "csv": "﻿data,nome,email,telefone,utm_source,utm_campaign,utm_content,etapas_vistas,Qual é o seu principal objetivo?,O que mais te atrapalha hoje?\r\n2026-12-01T00:00:00Z,,,,,,,5,Ganhar mais dinheiro,Falta de foco",
+  "engine": {
+    "advanceable": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "answers": {
+      "q_blockers": [
+        "b_focus"
+      ],
+      "q_goal": [
+        "goal_money"
+      ]
+    },
+    "index": 4,
+    "score": 3,
+    "tags": {
+      "money": 1
+    }
+  },
+  "labels": [
+    {
+      "labels": [
+        "Ganhar mais dinheiro"
+      ],
+      "stepId": "q_goal",
+      "title": "Qual é o seu principal objetivo?"
+    },
+    {
+      "labels": [
+        "Falta de foco"
+      ],
+      "stepId": "q_blockers",
+      "title": "O que mais te atrapalha hoje?"
+    }
+  ],
+  "parsed": {
+    "offers": [],
+    "schemaVersion": 1,
+    "settings": {
+      "allowBack": true,
+      "mode": "quiz",
+      "showProgress": true
+    },
+    "steps": [
+      {
+        "body": "Responda **2 perguntas** rápidas.\nNo final você recebe um ==diagnóstico personalizado==.",
+        "ctaLabel": "Começar",
+        "hidden": false,
+        "id": "intro",
+        "name": "Abertura",
+        "title": "Descubra seu perfil em 1 minuto",
+        "type": "info"
+      },
+      {
+        "hidden": false,
+        "id": "q_goal",
+        "layout": "list",
+        "name": "Objetivo",
+        "optionStyle": "card",
+        "options": [
+          {
+            "emoji": "💰",
+            "id": "goal_money",
+            "label": "Ganhar mais dinheiro",
+            "score": 2,
+            "tags": [
+              "money"
+            ]
+          },
+          {
+            "emoji": "⏳",
+            "id": "goal_time",
+            "label": "Ter mais tempo livre",
+            "score": 1,
+            "tags": [
+              "time"
+            ]
+          },
+          {
+            "emoji": "🚀",
+            "id": "goal_both",
+            "label": "Os dois",
+            "score": 3,
+            "tags": [
+              "money",
+              "time"
+            ]
+          }
+        ],
+        "selection": {
+          "autoAdvance": true,
+          "mode": "single"
+        },
+        "title": "Qual é o seu principal objetivo?",
+        "type": "question"
+      },
+      {
+        "hidden": false,
+        "id": "q_blockers",
+        "layout": "grid",
+        "name": "Obstáculos",
+        "optionStyle": "card",
+        "options": [
+          {
+            "emoji": "🎯",
+            "id": "b_focus",
+            "label": "Falta de foco",
+            "score": 1,
+            "tags": []
+          },
+          {
+            "emoji": "🧭",
+            "id": "b_method",
+            "label": "Falta de método",
+            "score": 2,
+            "tags": [
+              "money"
+            ]
+          },
+          {
+            "emoji": "⌛",
+            "id": "b_time",
+            "label": "Pouco tempo",
+            "score": 1,
+            "tags": [
+              "time"
+            ]
+          },
+          {
+            "emoji": "😬",
+            "id": "b_fear",
+            "label": "Medo de errar",
+            "score": 1,
+            "tags": []
+          }
+        ],
+        "selection": {
+          "ctaLabel": "Continuar",
+          "max": 2,
+          "min": 1,
+          "mode": "multi"
+        },
+        "subtitle": "Escolha até 2.",
+        "title": "O que mais te atrapalha hoje?",
+        "type": "question"
+      },
+      {
+        "hidden": false,
+        "id": "loading",
+        "messages": [
+          {
+            "durationMs": 1200,
+            "text": "Cruzando suas respostas"
+          },
+          {
+            "durationMs": 1200,
+            "text": "Comparando com 12.000 perfis"
+          },
+          {
+            "durationMs": 1000,
+            "text": "Montando seu diagnóstico"
+          }
+        ],
+        "name": "Análise",
+        "title": "Analisando suas respostas…",
+        "type": "loading"
+      },
+      {
+        "ctaLabel": "Ver próximo passo",
+        "fallback": {
+          "body": "Você está começando, e isso é ótimo.",
+          "title": "Perfil Explorador"
+        },
+        "hidden": false,
+        "id": "result",
+        "name": "Resultado",
+        "type": "result",
+        "variants": [
+          {
+            "body": "Você respondeu **{{answer.q_goal}}**. Seu ponto de alavanca é *método*.",
+            "id": "r_money",
+            "title": "Perfil Acelerador",
+            "when": {
+              "minCount": 2,
+              "tag": "money",
+              "type": "tag"
+            }
+          },
+          {
+            "body": "Você já tem clareza. Falta ==consistência==.",
+            "id": "r_high",
+            "title": "Perfil Construtor",
+            "when": {
+              "min": 4,
+              "type": "scoreRange"
+            }
+          }
+        ]
+      }
+    ],
+    "theme": {
+      "colors": {
+        "accent": "#F59E0B",
+        "background": "#FFFFFF",
+        "primary": "#E11D48",
+        "surface": "#F4F4F5",
+        "text": "#18181B"
+      },
+      "font": "inter",
+      "radius": 14
+    },
+    "tracking": {}
+  },
+  "playable": [
+    "intro",
+    "q_goal",
+    "q_blockers",
+    "loading",
+    "result"
+  ],
+  "publishIssues": []
+}
