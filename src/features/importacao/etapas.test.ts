@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { parseDocument } from "@/features/quiz/document/schema";
 import { captura, tela } from "./fixtures";
-import { mapearCaptura } from "./mapear";
+import { mapearTelas } from "./mapear";
 
 // Uma tela por captura: o primeiro step mostra o que a regra decidiu.
 const mapear1 = (t: ReturnType<typeof tela>) => {
-  const { documento } = mapearCaptura(captura([t], []));
+  const { documento } = mapearTelas(captura([t], []));
   expect(parseDocument(documento).success).toBe(true);
   return documento.steps[0];
 };

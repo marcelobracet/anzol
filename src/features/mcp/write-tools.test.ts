@@ -144,7 +144,9 @@ describe("criar_quiz", () => {
     expect(r.ok).toBe(true);
     const doc = (await repo.findById(r.quizId))!.draftDocument;
     expect(doc.steps.length).toBe(r.importacao.etapas);
-    expect(doc.steps[0].type).toBe("question");
+    // Tudo nasce em blocos: a pergunta da captura vira etapa de blocos com o bloco Opções.
+    const first = doc.steps[0];
+    expect(first.type === "blocks" && first.blocks.some((b) => b.type === "options")).toBe(true);
     expect(r.importacao.origem).toBe("captura");
     expect(pastasEnviadas).toEqual([CAPTURA_ID]);
     expect(capturas.linhas.get(CAPTURA_ID)?.quizId).toBe(r.quizId);

@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { QuizDocument } from "@/features/quiz/document/schema";
 import type { Step } from "@/features/steps/schema";
 import {
-  addStep,
+  addBlocksStep,
   applyStyleToAll,
   countBlocks,
   duplicateStep,
@@ -205,7 +205,7 @@ export function QuizEditor({
             onSelect={select}
             onMove={(from, to) => update(moveStep(doc, from, to))}
             onAdd={(type: AddableStepType) => {
-              const result = addStep(doc, type, selectedId ?? undefined);
+              const result = addBlocksStep(doc, type, selectedId ?? undefined);
               if (!result) return openPanel("offers");
               update(result.doc);
               select(result.id);

@@ -7,7 +7,7 @@ import { dateLayoutRule, questionCoreShape } from "../question/schema";
 import { resultCoreShape } from "../result/schema";
 import { socialProofCoreShape } from "../social-proof/schema";
 import { toastRule, vslCoreShape } from "../vsl/schema";
-import { CommonFields, CommonInteractiveFields, MediaFields, StyleFields } from "./style";
+import { BlockRules, CommonFields, CommonInteractiveFields, MediaFields, StyleFields } from "./style";
 
 // Opções em bloco: os campos da Pergunta, sem título, subtítulo e mídia (que viram blocos) e sem o texto
 // do botão, que mora no bloco Botão.
@@ -34,10 +34,58 @@ export type BlockIcon = z.infer<typeof BlockIcon>;
 
 const CardContent = z.object({ title: Text.min(1), body: RichText.optional() });
 
+// Blocos que também entram em Colunas: só conteúdo, sem interativo, botão, selo ou outra coluna.
+const TitleBlock = z.object({ id: Id, type: z.literal("title"), text: Text.min(1), ...StyleFields });
+const TextBlock = z.object({ id: Id, type: z.literal("text"), body: RichText.min(1), ...StyleFields });
+const CardBlock = z.object({ id: Id, type: z.literal("card"), icon: BlockIcon.default("sparkles"), ...CardContent.shape, ...CommonFields });
+const QuoteBlock = z.object({ id: Id, type: z.literal("quote"), text: Text.min(1), author: Text.optional(), ...CommonFields });
+const TimelineBlock = z.object({ id: Id, type: z.literal("timeline"), items: z.array(Text.min(1)).min(1).max(8), ...CommonFields });
+const MediaBlock = z.object({
+  id: Id,
+  type: z.literal("media"),
+  media: Media.optional(),
+  // Imagem só com URL (R2), usada quando `media` está vazio. Vem da etapa Informação convertida.
+  externalImage: z.object({ url: HttpsUrl, alt: Text.max(200).optional() }).optional(),
+  caption: Text.optional(),
+  ...MediaFields,
+});
+// Depoimentos: fotos com legenda, em carrossel ou uma embaixo da outra. Publicar exige o consentimento de cada foto.
+const TestimonialsBlock = z.object({ id: Id, type: z.literal("testimonials"), ...testimonialsShape, ...CommonFields });
+// Porcentagens animadas: o número sobe junto com o desenho, do vermelho ao amarelo e ao verde.
+const PercentagesBlock = z.object({
+  id: Id,
+  type: z.literal("percentages"),
+  format: z.enum(["cards", "bars", "ring"]),
+  items: z.array(z.object({ id: Id, label: Text.min(1), value: z.number().int().min(0).max(100) })).min(1).max(6),
+  caption: Text.optional(), // embaixo do número, ex.: "compatível"
+  durationMs: z.number().int().min(500).max(8000).default(3000),
+  start: z.enum(["stagger", "together"]).default("stagger"),
+  showCheck: z.boolean().default(true),
+  lockButton: z.boolean().default(false),
+  colors: z.object({ low: Hex, mid: Hex, high: Hex }).default({ low: "#E5484D", mid: "#F2B705", high: "#2F9E5B" }),
+  ...CommonFields,
+});
+// Espaço em branco, em pixels. Só aceita regra (sem estilo).
+const SpacerBlock = z.object({ id: Id, type: z.literal("spacer"), height: z.number().int().min(4).max(200).default(24), rules: BlockRules.optional() });
+// Linha divisória. A cor da linha é style.color.
+const DividerBlock = z.object({
+  id: Id,
+  type: z.literal("divider"),
+  line: z.enum(["solid", "dashed", "dotted"]).default("solid"),
+  thickness: z.number().int().min(1).max(8).default(1),
+  ...CommonFields,
+});
+
+export const ColumnBlock = z.discriminatedUnion("type", [TitleBlock, TextBlock, CardBlock, MediaBlock, QuoteBlock, TimelineBlock, TestimonialsBlock, PercentagesBlock, SpacerBlock, DividerBlock]);
+export type ColumnBlock = z.infer<typeof ColumnBlock>;
+export const COLUMN_BLOCK_TYPES = ColumnBlock.options.map((o) => o.shape.type.value) as ColumnBlock["type"][];
+
+export const BADGE_PLACEMENTS = ["flow", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
+
 export const Block = z.discriminatedUnion("type", [
-  z.object({ id: Id, type: z.literal("title"), text: Text.min(1), ...StyleFields }),
-  z.object({ id: Id, type: z.literal("text"), body: RichText.min(1), ...StyleFields }),
-  z.object({ id: Id, type: z.literal("card"), icon: BlockIcon.default("sparkles"), ...CardContent.shape, ...CommonFields }),
+  TitleBlock,
+  TextBlock,
+  CardBlock,
   // Muda conforme a resposta de uma pergunta: a primeira opção escolhida que tiver conteúdo vence; senão, o padrão.
   z.object({
     id: Id,
@@ -48,17 +96,9 @@ export const Block = z.discriminatedUnion("type", [
     fallback: CardContent,
     ...CommonFields,
   }),
-  z.object({ id: Id, type: z.literal("quote"), text: Text.min(1), author: Text.optional(), ...CommonFields }),
-  z.object({ id: Id, type: z.literal("timeline"), items: z.array(Text.min(1)).min(1).max(8), ...CommonFields }),
-  z.object({
-    id: Id,
-    type: z.literal("media"),
-    media: Media.optional(),
-    // Imagem só com URL (R2), usada quando `media` está vazio. Vem da etapa Informação convertida.
-    externalImage: z.object({ url: HttpsUrl, alt: Text.max(200).optional() }).optional(),
-    caption: Text.optional(),
-    ...MediaFields,
-  }),
+  QuoteBlock,
+  TimelineBlock,
+  MediaBlock,
   // Áudio estilo WhatsApp: o mesmo das etapas Informação e Resultado. Sem áudio, a página não mostra nada.
   z.object({ id: Id, type: z.literal("voiceNote"), voiceNote: VoiceNote, ...CommonFields }),
   // Botão: avança (respeitando o interativo da etapa) ou abre o checkout de uma oferta cadastrada. Nunca URL livre.
@@ -81,29 +121,27 @@ export const Block = z.discriminatedUnion("type", [
   z.object({ id: Id, type: z.literal("video"), ...vslCoreShape, video: VideoMedia.optional(), ...CommonInteractiveFields }),
   // Resultado: mídia, título, áudio e texto da variante que casar com as respostas.
   z.object({ id: Id, type: z.literal("result"), ...resultBlockShape, ...CommonInteractiveFields }),
-  // Depoimentos: fotos com legenda, em carrossel ou uma embaixo da outra. Publicar exige o consentimento de cada foto.
-  z.object({ id: Id, type: z.literal("testimonials"), ...testimonialsShape, ...CommonFields }),
-  // Porcentagens animadas: o número sobe junto com o desenho, do vermelho ao amarelo e ao verde.
+  TestimonialsBlock,
+  PercentagesBlock,
+  SpacerBlock,
+  DividerBlock,
+  // Colunas lado a lado, também no celular. A proporção só vale com 2 colunas.
   z.object({
     id: Id,
-    type: z.literal("percentages"),
-    format: z.enum(["cards", "bars", "ring"]),
-    items: z.array(z.object({ id: Id, label: Text.min(1), value: z.number().int().min(0).max(100) })).min(1).max(6),
-    caption: Text.optional(), // embaixo do número, ex.: "compatível"
-    durationMs: z.number().int().min(500).max(8000).default(3000),
-    start: z.enum(["stagger", "together"]).default("stagger"),
-    showCheck: z.boolean().default(true),
-    lockButton: z.boolean().default(false),
-    colors: z.object({ low: Hex, mid: Hex, high: Hex }).default({ low: "#E5484D", mid: "#F2B705", high: "#2F9E5B" }),
+    type: z.literal("columns"),
+    columns: z.array(z.array(ColumnBlock).max(6)).min(2).max(3),
+    ratio: z.enum(["1:1", "1:2", "2:1"]).default("1:1"),
+    gap: z.number().int().min(0).max(48).default(12),
     ...CommonFields,
   }),
-  // Selo: a pílula acima do título que a Pergunta já tem. Sem texto e sem imagem, não aparece.
+  // Selo. Em "flow" é a pílula acima do título que a Pergunta já tem; nos cantos fica preso à tela, por cima do
+  // conteúdo e sem receber toque. Sem texto e sem imagem, não aparece.
   z.object({
     id: Id,
     type: z.literal("badge"),
     text: Text.min(1).optional(),
     image: ImageMedia.optional(),
-    placement: z.enum(["flow"]).default("flow"),
+    placement: z.enum(BADGE_PLACEMENTS).default("flow"),
     ...CommonFields,
   }),
 ]);
@@ -120,6 +158,12 @@ export const BlocksStep = StepBase.extend({
   // Texto do botão automático. Sem ele e sem bloco Botão, o automático diz "Continuar".
   ctaLabel: Text.min(1).optional(),
 }).superRefine((step, ctx) => {
+  // O limite de 30 conta também os blocos dentro de colunas. Só vale para etapa que tem colunas.
+  const columns = step.blocks.filter((b) => b.type === "columns");
+  if (columns.length) {
+    const total = step.blocks.length + columns.reduce((n, b) => n + (b.type === "columns" ? b.columns.flat().length : 0), 0);
+    if (total > 30) ctx.addIssue({ code: "custom", message: "No máximo 30 blocos por etapa, contando os de dentro das colunas", path: ["blocks"] });
+  }
   // Só conta tipos novos: nenhum documento de antes tem interativo em bloco.
   const interactive = step.blocks.filter((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type));
   if (interactive.length > 1) ctx.addIssue({ code: "custom", message: "Só um bloco interativo por etapa", path: ["blocks"] });

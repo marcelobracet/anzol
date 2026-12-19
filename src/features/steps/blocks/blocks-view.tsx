@@ -25,7 +25,7 @@ import type { RuntimeContext } from "../step-view-props";
 const LeadFormBlockView = lazy(() => import("./lead-form-block-view"));
 import type { StepViewProps } from "../step-view-props";
 import { pickCard } from "./pick-card";
-import { isVisible, matchesAnswer, maxDelay, showsAutoButton } from "./rules";
+import { isVisible, matchesAnswer, maxDelay, showsAutoButton, withColumns } from "./rules";
 import { IDLE_FLOW, StepFlowContext, useStepFlow, type StepFlow } from "./step-flow";
 import { INTERACTIVE_BLOCK_TYPES, type Block, type BlockIcon, type BlocksStep } from "./schema";
 import {
@@ -98,7 +98,7 @@ export const mediaWidth = (media: AnyMedia | undefined): number | undefined => (
 export const isFixedBlock = (block: Block): block is MediaBlock & { position: FixedPosition } => block.type === "media" && isFixed(block.position);
 // Bloco preso embaixo (botão de hoje). Só o estilo de posição diz isso.
 export const isFooterBlock = (block: Block, blockStyles?: BlockStyles) =>
-  block.type !== "media" && resolveStyle(blockStyles, block)?.position?.mode === "rodape";
+  block.type !== "media" && block.type !== "spacer" && resolveStyle(blockStyles, block)?.position?.mode === "rodape";
 
 // Imagem do bloco já resolvida pela resposta (variação) ou a padrão.
 export const pickMedia = (block: MediaBlock, ctx: InterpolationContext) => pickVariant(block.variants, ctx.answers)?.media ?? block.media;
@@ -294,11 +294,75 @@ export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale
       return <ResultBlockView block={block} ctx={ctx} cloudName={cloudName} priority={priority} look={look} />;
     case "testimonials":
       return <TestimonialsView block={block} ctx={ctx} cloudName={cloudName} look={look} />;
+    case "spacer":
+      return <div aria-hidden style={{ height: block.height }} />;
+    case "divider": {
+      const { style, className } = boxed(look);
+      const color = look?.color;
+      return (
+        <hr
+          className={cx("border-0", !color && "opacity-20", className)}
+          style={{ ...style, borderTop: `${block.thickness}px ${block.line} ${color ?? "currentColor"}` }}
+        />
+      );
+    }
+    case "columns":
+      return <ColumnsView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} look={look} loopPreview={loopPreview} />;
     case "percentages":
       return <PercentagesView block={block} ctx={ctx} look={look} loop={loopPreview} />;
     case "options":
       return <OptionsBlockView block={block} stepId={stepId ?? ""} ctx={ctx} dispatch={dispatch} cloudName={cloudName} look={look} label={groupLabel} />;
   }
+}
+
+const COLUMN_TEMPLATE: Record<Extract<Block, { type: "columns" }>["ratio"], string> = {
+  "1:1": "minmax(0,1fr) minmax(0,1fr)",
+  "1:2": "minmax(0,1fr) minmax(0,2fr)",
+  "2:1": "minmax(0,2fr) minmax(0,1fr)",
+};
+
+// Colunas lado a lado, também no celular. `minmax(0, …)` impede a rolagem para o lado com conteúdo largo.
+function ColumnsView({ block, ctx, cloudName, blockStyles, locale, look, loopPreview }: { block: Extract<Block, { type: "columns" }>; ctx: InterpolationContext; cloudName?: string; blockStyles?: BlockStyles; locale?: string; look?: BlockStyle; loopPreview?: boolean }) {
+  const template = block.columns.length === 2 ? COLUMN_TEMPLATE[block.ratio] : `repeat(${block.columns.length},minmax(0,1fr))`;
+  const { style, className } = boxed(look);
+  return (
+    <div className={cx("grid", className)} style={{ ...style, gridTemplateColumns: template, gap: block.gap }}>
+      {block.columns.map((column, i) => (
+        <div key={i} className="grid min-w-0 content-start gap-4">
+          {column.map((inner) => (
+            <BlockView key={inner.id} block={inner} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} loopPreview={loopPreview} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type CornerBadge = Extract<Block, { type: "badge" }> & { placement: Exclude<Extract<Block, { type: "badge" }>["placement"], "flow"> };
+export const isCornerBadge = (block: Block): block is CornerBadge => block.type === "badge" && block.placement !== "flow";
+
+const CORNER_CLASS: Record<CornerBadge["placement"], string> = {
+  "top-left": "top-3 left-3",
+  "top-right": "top-3 right-3",
+  "bottom-left": "left-3",
+  "bottom-right": "right-3",
+};
+
+// Selo nos cantos: preso à tela ao rolar, por cima do conteúdo e sem receber toque. Embaixo, sobe para não cobrir o botão preso.
+function CornerBadges({ badges, ctx, cloudName, blockStyles, raised }: { badges: CornerBadge[]; ctx: InterpolationContext; cloudName?: string; blockStyles?: BlockStyles; raised: boolean }) {
+  if (!badges.length) return null;
+  const bottom = raised ? "calc(6.5rem + env(safe-area-inset-bottom))" : "calc(0.75rem + env(safe-area-inset-bottom))";
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20">
+      <div className="relative mx-auto h-full max-w-md">
+        {badges.map((badge) => (
+          <div key={badge.id} className={`absolute ${CORNER_CLASS[badge.placement]}`} style={badge.placement.startsWith("bottom") ? { bottom } : undefined}>
+            <BlockView block={badge} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 // Imagens fixas ficam por cima da etapa. Com "sticky", acompanham a rolagem (caixa da altura da tela que gruda no topo).
@@ -341,7 +405,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   useEffect(() => {
     runtime.seenSteps?.add(step.id);
   }, [runtime.seenSteps, step.id]);
-  const elapsed = useElapsed(maxDelay(step.blocks), revisit);
+  const elapsed = useElapsed(maxDelay(withColumns(step.blocks)), revisit);
   const [flow, register] = useState<StepFlow | null>(null);
   const [locks, setLocks] = useState<ReadonlySet<string>>(() => new Set(step.blocks.filter((b) => b.type === "percentages" && b.lockButton && !reducedMotionNow() && isVisible(b, ctx.answers, revisit ? Infinity : 0)).map((b) => b.id)));
   const lock = useCallback((id: string, on: boolean) => {
@@ -355,9 +419,12 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   }, []);
   const flowApi = useMemo(() => ({ flow: flow ?? IDLE_FLOW, register, lock }), [flow, lock]);
 
-  const visible = step.blocks.filter((b) => isVisible(b, ctx.answers, elapsed));
-  const footer = visible.filter((b) => isFooterBlock(b, blockStyles));
-  const inline = visible.filter((b) => !isFixedBlock(b) && !isFooterBlock(b, blockStyles));
+  // Dentro das colunas, cada bloco segue a própria regra.
+  const prune = (b: Block): Block => (b.type === "columns" ? { ...b, columns: b.columns.map((c) => c.filter((x) => isVisible(x, ctx.answers, elapsed))) } : b);
+  const visible = step.blocks.filter((b) => isVisible(b, ctx.answers, elapsed)).map(prune);
+  const footer = visible.filter((b) => isFooterBlock(b, blockStyles) && !isCornerBadge(b));
+  const corners = visible.filter(isCornerBadge);
+  const inline = visible.filter((b) => !isFixedBlock(b) && !isFooterBlock(b, blockStyles) && !isCornerBadge(b));
   // O contador, na última etapa, leva ao checkout da oferta dele; o formulário envia mesmo no fim.
   const kind = interactiveOf(step)?.kind;
   const timerOffer = kind === "timer" ? runtime.offers.find((o) => o.id === timerOf(step)?.offerId) : undefined;
@@ -365,7 +432,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   const autoButton = (!isLast || lastButton) && showsAutoButton(step.blocks, ctx.answers);
   // Interativo ainda escondido pelo tempo não libera o avanço.
   const interactive = step.blocks.find((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type));
-  const waiting = interactive !== undefined && !visible.includes(interactive);
+  const waiting = interactive !== undefined && !visible.some((b) => b.id === interactive.id);
   const registered = flow ?? IDLE_FLOW;
   // A regra de avanço da engine vale já no HTML do servidor; o interativo acrescenta o que só ele sabe (ex.: data).
   const current = waiting ? { ready: false, busy: false } : { ...registered, ready: registered.ready && canAdvance(step, ctx.answers) && locks.size === 0 };
@@ -423,6 +490,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
         ))}
         <FixedLayer blocks={visible.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
       </div>
+      <CornerBadges badges={corners} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} raised={footer.some(shown) || autoButton} />
       {footer.some(shown) ? (
         <div className="sticky bottom-0 -mx-4 mt-auto grid gap-2 bg-gradient-to-t from-[var(--q-bg)] via-[var(--q-bg)] to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {footer.filter(shown).map((block) => (
