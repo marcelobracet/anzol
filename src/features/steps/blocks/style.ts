@@ -62,10 +62,28 @@ export type FixedPosition = Extract<ImagePosition, { mode: "fixa" }>;
 // ---- estilo comum de qualquer bloco (abas Estilo e Regras) ----
 
 export const BLOCK_SHADOWS = ["none", "sm", "md", "lg"] as const;
+
+// Margem e espaço interno por lado, em px. Lado sem valor fica como o tema.
+export const SIDES = ["top", "right", "bottom", "left"] as const;
+export type Side = (typeof SIDES)[number];
+export const MARGIN_RANGE = { min: -64, max: 120 } as const;
+export const PADDING_RANGE = { min: 0, max: 96 } as const;
+const sidesOf = (min: number, max: number) =>
+  z.object(Object.fromEntries(SIDES.map((side) => [side, z.number().int().min(min).max(max).optional()])) as Record<Side, z.ZodOptional<z.ZodNumber>>);
+export const MarginSides = sidesOf(MARGIN_RANGE.min, MARGIN_RANGE.max);
+export const PaddingSides = sidesOf(PADDING_RANGE.min, PADDING_RANGE.max);
+export type Sides = Partial<Record<Side, number>>;
 export const BLOCK_ANIMATIONS = ["none", "appear", "pulse", "glow", "shake", "bounce"] as const;
 
-// Posição de um bloco: a da imagem ("fluxo" e "fixa") mais "rodape", preso embaixo como o botão de hoje.
-export const BlockPosition = z.discriminatedUnion("mode", [...ImagePosition.options, z.object({ mode: z.literal("rodape") })]);
+// Posição de um bloco na etapa: a da imagem ("fluxo" e "fixa"), "rodape" (preso embaixo como o botão de hoje),
+// "inicio" (antes dos outros, no topo da etapa) e "fim" (empurrado para o fim da etapa, sem grudar na tela).
+export const BlockPosition = z.discriminatedUnion("mode", [
+  ...ImagePosition.options,
+  z.object({ mode: z.literal("rodape") }),
+  z.object({ mode: z.literal("inicio") }),
+  z.object({ mode: z.literal("fim") }),
+]);
+export const BLOCK_ALIGNS = ["stretch", "start", "center", "end"] as const;
 export type BlockPosition = z.infer<typeof BlockPosition>;
 
 // TextStyle é um subconjunto: o estilo de título e texto que já existe continua válido.
@@ -75,11 +93,16 @@ export const BlockStyle = TextStyle.extend({
   disabledBackground: StyleColor.optional(), // "Desativado": botão
   width: z.number().int().min(20).max(100).optional(), // %
   minHeight: z.number().int().min(24).max(400).optional(), // px
-  padding: z.number().int().min(0).max(64).optional(),
+  // Número: o mesmo nos 4 lados (como antes). Objeto: um valor por lado.
+  padding: z.union([z.number().int().min(0).max(64), PaddingSides]).optional(),
+  // Margem fora do bloco. Topo e base substituem spaceAbove e spaceBelow quando têm valor.
+  margin: MarginSides.optional(),
   radius: z.number().int().min(0).max(64).optional(),
   border: z.object({ width: z.number().int().min(0).max(8), color: StyleColor }).optional(),
   shadow: z.enum(BLOCK_SHADOWS).optional(),
   position: BlockPosition.optional(),
+  // Onde a caixa do bloco fica na linha. Sem largura, fora de "stretch" o bloco encolhe até o conteúdo.
+  alignSelf: z.enum(BLOCK_ALIGNS).optional(),
   animation: z.enum(BLOCK_ANIMATIONS).optional(),
 });
 export type BlockStyle = z.infer<typeof BlockStyle>;
@@ -135,7 +158,47 @@ export const PRESET_STYLE: Record<TextPreset, { size: number; weight: number; li
 // Fonte do tema não é sobrescrita; as outras viram variável CSS definida em FONT_VARS (runtime/fonts).
 export const fontVar = (font: (typeof BLOCK_FONTS)[number]) => `var(--q-font-${font})`;
 
-export function textStyleCss(style: TextStyle | undefined): CSSProperties | undefined {
+// Espaço acima e abaixo de antes, só quando a margem do lado não tem valor (a margem vence).
+export function legacySpace(style: { spaceAbove?: number; spaceBelow?: number; margin?: Sides } | undefined): { top?: number; bottom?: number } {
+  if (!style) return {};
+  return {
+    top: style.margin?.top === undefined ? style.spaceAbove : undefined,
+    bottom: style.margin?.bottom === undefined ? style.spaceBelow : undefined,
+  };
+}
+
+const hasSides = (s: Sides | undefined): s is Sides => Boolean(s && SIDES.some((side) => s[side] !== undefined));
+
+// Margem do bloco em CSS. Sem margem, `undefined`: o HTML não ganha caixa a mais.
+export function marginCss(style: { margin?: Sides } | undefined): CSSProperties | undefined {
+  const m = style?.margin;
+  if (!hasSides(m)) return undefined;
+  const css: CSSProperties = {};
+  if (m.top !== undefined) css.marginTop = m.top;
+  if (m.right !== undefined) css.marginRight = m.right;
+  if (m.bottom !== undefined) css.marginBottom = m.bottom;
+  if (m.left !== undefined) css.marginLeft = m.left;
+  return css;
+}
+
+// Espaço interno: número vale nos 4 lados; objeto, lado a lado.
+export function paddingCss(padding: BlockStyle["padding"]): CSSProperties | undefined {
+  if (padding === undefined) return undefined;
+  if (typeof padding === "number") return { padding };
+  if (!hasSides(padding)) return undefined;
+  const css: CSSProperties = {};
+  if (padding.top !== undefined) css.paddingTop = padding.top;
+  if (padding.right !== undefined) css.paddingRight = padding.right;
+  if (padding.bottom !== undefined) css.paddingBottom = padding.bottom;
+  if (padding.left !== undefined) css.paddingLeft = padding.left;
+  return css;
+}
+
+// Os 4 lados do espaço interno, para o editor (número vira o mesmo valor em todos).
+export const paddingSides = (padding: BlockStyle["padding"]): Sides =>
+  padding === undefined ? {} : typeof padding === "number" ? { top: padding, right: padding, bottom: padding, left: padding } : padding;
+
+export function textStyleCss(style: (TextStyle & { margin?: Sides }) | undefined): CSSProperties | undefined {
   if (!style) return undefined;
   const base = style.preset ? PRESET_STYLE[style.preset] : undefined;
   const size = style.size ?? base?.size;
@@ -148,8 +211,9 @@ export function textStyleCss(style: TextStyle | undefined): CSSProperties | unde
   if (style.color && style.color !== "tema") css.color = style.color;
   if (style.align) css.textAlign = style.align;
   if (style.font && style.font !== "tema") css.fontFamily = fontVar(style.font);
-  if (style.spaceAbove) css.marginTop = style.spaceAbove;
-  if (style.spaceBelow) css.marginBottom = style.spaceBelow;
+  const legacy = legacySpace(style);
+  if (legacy.top) css.marginTop = legacy.top;
+  if (legacy.bottom) css.marginBottom = legacy.bottom;
   return Object.keys(css).length ? css : undefined;
 }
 
@@ -239,8 +303,8 @@ function expandPreset(style: BlockStyle): BlockStyle {
   return { ...rest, size: style.size ?? base.size, weight: style.weight ?? base.weight, lineHeight: style.lineHeight ?? base.lineHeight };
 }
 
-const defined = (style: BlockStyle): BlockStyle =>
-  Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined)) as BlockStyle;
+const defined = <T extends object>(style: T): T =>
+  Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined)) as T;
 
 /**
  * Junta o estilo do tipo (`theme.blockStyles[type]`) e o do bloco, campo a campo; o mais específico vence.
@@ -252,7 +316,12 @@ export function resolveStyle(blockStyles: BlockStyles | undefined, block: Styled
   if (!byType) return block.style;
   // Coordenada é de um bloco só: o tipo não leva posição livre.
   const typeLayer = byType.position?.mode === "fixa" ? { ...byType, position: undefined } : byType;
-  const merged = { ...defined(expandPreset(typeLayer)), ...defined(block.style ? expandPreset(block.style) : {}) };
+  const typeStyle = defined(expandPreset(typeLayer));
+  const own = defined(block.style ? expandPreset(block.style) : {});
+  const merged: BlockStyle = { ...typeStyle, ...own };
+  // Lado a lado: o bloco que só mexe na margem de cima mantém os outros lados do tipo.
+  if (typeStyle.margin && own.margin) merged.margin = { ...defined(typeStyle.margin), ...defined(own.margin) };
+  if (typeof typeStyle.padding === "object" && typeof own.padding === "object") merged.padding = { ...defined(typeStyle.padding), ...defined(own.padding) };
   return Object.keys(merged).length ? merged : undefined;
 }
 
@@ -272,14 +341,19 @@ export function blockBoxCss(style: BlockStyle | undefined, themeBackground = "tr
   const css: CSSProperties = {};
   const background = colorCss(style.background, themeBackground);
   if (background !== undefined) css.background = background;
-  if (style.width !== undefined) {
+  if (style.alignSelf) {
+    const a = style.alignSelf;
+    css.width = style.width !== undefined ? `${style.width}%` : a === "stretch" ? "100%" : "fit-content";
+    css.marginLeft = a === "start" || a === "stretch" ? 0 : "auto";
+    css.marginRight = a === "end" || a === "stretch" ? 0 : "auto";
+  } else if (style.width !== undefined) {
     css.width = `${style.width}%`;
     const align = style.align ?? "center";
     css.marginLeft = align === "left" ? 0 : "auto";
     css.marginRight = align === "right" ? 0 : "auto";
   }
   if (style.minHeight !== undefined) css.minHeight = style.minHeight;
-  if (style.padding !== undefined) css.padding = style.padding;
+  Object.assign(css, paddingCss(style.padding));
   if (style.radius !== undefined) css.borderRadius = style.radius;
   if (style.border) css.border = style.border.width ? `${style.border.width}px solid ${colorCss(style.border.color, "var(--q-text)")}` : "none";
   if (style.shadow) css.boxShadow = SHADOW_CSS[style.shadow];

@@ -5,15 +5,16 @@ import type { Theme } from "@/features/quiz/document/schema";
 import { MediaView } from "@/features/media/components/media-view";
 import { QuizButton } from "@/features/runtime/components/quiz-button";
 import { FONT_VARS } from "@/features/runtime/fonts";
-import { BlockView, isFixedBlock } from "@/features/steps/blocks/blocks-view";
+import { BlockView, isFixedBlock, placementOf, type Placement } from "@/features/steps/blocks/blocks-view";
 import { DRAG_MOVE, DRAG_NEW, insertBlock, moveBlockTo } from "@/features/steps/blocks/ops";
-import { hasRules } from "@/features/steps/blocks/rules";
+import { hasRules, showsAutoButton } from "@/features/steps/blocks/rules";
 import type { BlockStyles } from "@/features/steps/blocks/style";
 import { INTERACTIVE_BLOCK_TYPES, type Block, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
 import { needsOffer, newBlock, withOffer } from "@/features/steps/blocks/templates";
-import { optionsOf } from "@/features/steps/interactive";
+import { interactiveOf, optionsOf, timerOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import { FixedImage } from "./fixed-image";
+import { SpacingOverlay } from "./spacing-overlay";
 
 type Props = {
   step: BlocksStep;
@@ -27,12 +28,15 @@ type Props = {
   blockStyles?: BlockStyles;
   locale?: string;
   offerIds?: string[]; // o Contador nasce na primeira oferta; sem oferta, não entra
+  isLast?: boolean; // última etapa que a pessoa vê: o botão que avança não aparece (não há para onde ir)
 };
+
+const PLACE_LABELS: Record<Exclude<Placement, "fluxo">, string> = { inicio: "No começo", fim: "No fim", rodape: "Presa embaixo" };
 
 const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_NEW) || e.dataTransfer.types.includes(DRAG_MOVE);
 
 // Montagem da etapa de blocos direto na prévia: solta blocos da biblioteca nos vãos e arrasta para reordenar.
-export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome, blockStyles, locale, offerIds = [] }: Props) {
+export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBlock, onChange, chrome, blockStyles, locale, offerIds = [], isLast = false }: Props) {
   const [over, setOver] = useState<number | null>(null);
   const blocks = step.blocks;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -52,6 +56,22 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
     return q && s.id !== step.id && uses(s.id) ? [{ id: s.id, name: s.name, options: q.options }] : [];
   });
   const updateBlock = (next: Block) => onChange({ ...step, blocks: blocks.map((b) => (b.id === next.id ? next : b)) });
+  const gap = step.gap ?? 16;
+  // As mesmas regras da página: na última etapa e com Carregamento, o botão que avança não aparece.
+  const kind = interactiveOf(step)?.kind;
+  const timerOffer = kind === "timer" && offerIds.includes(timerOf(step)?.offerId ?? "");
+  const lastButton = timerOffer || kind === "leadForm";
+  const advanceHidden = kind === "loading" ? "Com Carregamento a etapa avança sozinha" : isLast && !lastButton ? "Na última etapa não há para onde avançar" : undefined;
+  const autoButton = (!isLast || lastButton) && showsAutoButton(blocks, answers);
+  // Clique numas colunas escolhe o bloco de dentro que está embaixo do ponteiro (o conteúdo não recebe clique).
+  const pick = (block: Block, e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
+    if (block.type !== "columns") return onActiveBlock(block.id);
+    const inner = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-block-id]")].find((el) => {
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    onActiveBlock(inner?.dataset.blockId ?? block.id);
+  };
 
   // Soltar em cima de um bloco também vale: metade de cima entra antes dele, metade de baixo depois.
   // Os vãos são finos demais quando o celular da prévia está reduzido.
@@ -87,12 +107,88 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
       onDragLeave={() => setOver((o) => (o === index ? null : o))}
       onDrop={drop(index)}
       className={`flex items-center justify-center rounded-md text-[11px] font-semibold transition-all ${
-        over === index ? "h-8 bg-[var(--q-primary)] text-[var(--q-on-primary)]" : last ? "min-h-6 flex-1" : "h-3"
+        over === index ? "h-8 bg-[var(--q-primary)] text-[var(--q-on-primary)]" : last ? "min-h-6 flex-1" : ""
       }`}
+      // O vão tem a altura do espaço entre blocos da etapa: a prévia fica do tamanho da página.
+      style={over === index || last ? undefined : { height: Math.max(gap, 6) }}
     >
       {over === index && "Soltar aqui"}
     </div>
   );
+
+  // Bloco escolhível da prévia. `place` marca onde ele fica na página de verdade (começo, fim, preso embaixo).
+  const renderBlock = (block: Block, place: Placement) => {
+    const i = blocks.indexOf(block);
+    const inner = block.type === "columns" && block.columns.some((c) => c.some((b) => b.id === activeBlockId));
+    const active = block.id === activeBlockId;
+    const hiddenHere = block.type === "button" && block.action.type === "advance" ? advanceHidden : undefined;
+    return (
+      <div
+        key={block.id}
+        role="button"
+        tabIndex={0}
+        draggable
+        aria-pressed={active}
+        aria-label="Bloco: clique para editar, arraste para mover"
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_MOVE, block.id);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onDragOver={(e) => {
+          if (!accepts(e)) return;
+          e.preventDefault();
+          const index = indexAt(e, i);
+          if (over !== index) setOver(index);
+        }}
+        onDrop={(e) => drop(indexAt(e, i))(e)}
+        onClick={(e) => pick(block, e)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onActiveBlock(block.id);
+          }
+        }}
+        className={`cursor-grab rounded-[calc(var(--q-radius)+4px)] outline-2 outline-offset-4 active:cursor-grabbing ${
+          active ? "outline outline-[#2d5bff]" : inner ? "outline outline-dashed outline-[#2d5bff]/50" : "hover:outline hover:outline-[#2d5bff]/40"
+        }`}
+      >
+        {/* flow-root: a margem do bloco fica dentro da área clicável, sem vazar para o vizinho. */}
+        <div className="pointer-events-none relative flow-root">
+          {hiddenHere && (
+            <span data-chrome="" className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white" title={hiddenHere}>
+              Não aparece nesta etapa
+            </span>
+          )}
+          {place !== "fluxo" && (
+            <span data-chrome="" className="absolute -top-2 left-0 z-10 rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold text-white" title="Onde fica na página: muda na aba Estilo, em Posição">
+              {PLACE_LABELS[place]}
+            </span>
+          )}
+          {hasRules(block) && (
+            <span data-chrome="" className="absolute -top-2 right-0 z-10 rounded-full bg-[#2d5bff] px-2 py-0.5 text-[10px] font-semibold text-white" title="Tem regra de exibição: use Testar como a pessoa">
+              Regra
+            </span>
+          )}
+          {block.type === "media" && !block.media ? (
+            <div className="flex h-32 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
+              Imagem: escolha no painel
+            </div>
+          ) : block.type === "voiceNote" && !block.voiceNote.audio ? (
+            <div className="flex h-16 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
+              Áudio do WhatsApp: envie o áudio no painel
+            </div>
+          ) : isFixedBlock(block) ? (
+            <div className="flex h-10 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-xs opacity-70">
+              📌 Imagem fixa: arraste direto na tela
+            </div>
+          ) : (
+            <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} stepId={step.id} loopPreview />
+          )}
+          {(active || inner) && <SpacingOverlay targetId={inner ? activeBlockId! : undefined} watch={block} />}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="flex min-h-full flex-col px-4 pb-4" style={FONT_VARS} onDragEnd={() => setOver(null)}>
@@ -145,65 +241,15 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
         </p>
       )}
       <div ref={areaRef} className="relative flex flex-1 flex-col">
-      {blocks.map((block, i) => {
-        const active = block.id === activeBlockId;
-        return [
-          zone(i),
-          <div
-            key={block.id}
-            role="button"
-            tabIndex={0}
-            draggable
-            aria-pressed={active}
-            aria-label="Bloco: clique para editar, arraste para mover"
-            onDragStart={(e) => {
-              e.dataTransfer.setData(DRAG_MOVE, block.id);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onDragOver={(e) => {
-              if (!accepts(e)) return;
-              e.preventDefault();
-              const index = indexAt(e, i);
-              if (over !== index) setOver(index);
-            }}
-            onDrop={(e) => drop(indexAt(e, i))(e)}
-            onClick={() => onActiveBlock(block.id)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onActiveBlock(block.id);
-              }
-            }}
-            className={`cursor-grab rounded-[calc(var(--q-radius)+4px)] outline-2 outline-offset-4 active:cursor-grabbing ${
-              active ? "outline outline-[#2d5bff]" : "hover:outline hover:outline-[#2d5bff]/40"
-            }`}
-          >
-            <div className="pointer-events-none relative">
-              {hasRules(block) && (
-                <span className="absolute -top-2 right-0 z-10 rounded-full bg-[#2d5bff] px-2 py-0.5 text-[10px] font-semibold text-white" title="Tem regra de exibição: use Testar como a pessoa">
-                  Regra
-                </span>
-              )}
-              {block.type === "media" && !block.media ? (
-                <div className="flex h-32 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
-                  Imagem: escolha no painel
-                </div>
-              ) : block.type === "voiceNote" && !block.voiceNote.audio ? (
-                <div className="flex h-16 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-sm opacity-70">
-                  Áudio do WhatsApp: envie o áudio no painel
-                </div>
-              ) : isFixedBlock(block) ? (
-                <div className="flex h-10 items-center justify-center rounded-[var(--q-radius)] border border-dashed border-current/30 text-xs opacity-70">
-                  📌 Imagem fixa: arraste direto na tela
-                </div>
-              ) : (
-                <BlockView block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} stepId={step.id} loopPreview />
-              )}
-            </div>
-          </div>,
-        ];
-      })}
+      {/* Na ordem da página: "No começo" antes dos outros, depois os que seguem a ordem. */}
+      {[...blocks.filter((b) => placementOf(b, blockStyles) === "inicio"), ...blocks.filter((b) => placementOf(b, blockStyles) === "fluxo")].map((block) => [
+        zone(blocks.indexOf(block)),
+        renderBlock(block, placementOf(block, blockStyles)),
+      ])}
       {zone(blocks.length, true)}
+      {/* "No fim" e "Presa embaixo" aparecem embaixo, como na página. O vão de cima empurra os dois. */}
+      {blocks.filter((b) => placementOf(b, blockStyles) === "fim").map((block) => renderBlock(block, "fim"))}
+      {blocks.filter((b) => placementOf(b, blockStyles) === "rodape").map((block) => renderBlock(block, "rodape"))}
       <div className="pointer-events-none absolute inset-0 z-10">
         {blocks.filter(isFixedBlock).map((block) => (
           <FixedImage
@@ -219,8 +265,8 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
         ))}
       </div>
       </div>
-      {/* Botão automático: some quando a etapa tem um bloco Botão que avança. */}
-      {!blocks.some((b) => b.type === "button" && b.action.type === "advance") && (
+      {/* Botão automático: aparece quando a página também mostra (sem Botão que avança, e a etapa pede botão). */}
+      {autoButton && (
         <QuizButton tabIndex={-1} className="pointer-events-none mt-2">
           {step.ctaLabel ?? "Continuar"}
         </QuizButton>

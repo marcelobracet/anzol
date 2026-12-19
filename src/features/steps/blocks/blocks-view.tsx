@@ -39,6 +39,7 @@ import {
   fixedPlacementCss,
   hasImageStyle,
   imageBoxCss,
+  marginCss,
   imageCropVars,
   imageFigureCss,
   isFixed,
@@ -97,8 +98,16 @@ type ButtonBlock = Extract<Block, { type: "button" }>;
 export const mediaWidth = (media: AnyMedia | undefined): number | undefined => (media && "displayWidth" in media ? media.displayWidth : undefined);
 export const isFixedBlock = (block: Block): block is MediaBlock & { position: FixedPosition } => block.type === "media" && isFixed(block.position);
 // Bloco preso embaixo (botão de hoje). Só o estilo de posição diz isso.
-export const isFooterBlock = (block: Block, blockStyles?: BlockStyles) =>
-  block.type !== "media" && block.type !== "spacer" && resolveStyle(blockStyles, block)?.position?.mode === "rodape";
+export const isFooterBlock = (block: Block, blockStyles?: BlockStyles) => placementOf(block, blockStyles) === "rodape";
+
+// Onde o bloco fica na etapa: na ordem, antes dos outros, empurrado para o fim ou preso embaixo.
+// Imagem e espaço seguem a ordem (a imagem tem a posição fixa dela).
+export type Placement = "fluxo" | "inicio" | "fim" | "rodape";
+export function placementOf(block: Block, blockStyles?: BlockStyles): Placement {
+  if (block.type === "media" || block.type === "spacer") return "fluxo";
+  const mode = resolveStyle(blockStyles, block)?.position?.mode;
+  return mode === "rodape" || mode === "inicio" || mode === "fim" ? mode : "fluxo";
+}
 
 // Imagem do bloco já resolvida pela resposta (variação) ou a padrão.
 export const pickMedia = (block: MediaBlock, ctx: InterpolationContext) => pickVariant(block.variants, ctx.answers)?.media ?? block.media;
@@ -217,8 +226,21 @@ type BlockViewProps = {
   buttons?: ButtonHandlers;
 };
 
-export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview, runtime, isLast }: BlockViewProps) {
-  const look = resolveStyle(blockStyles, block);
+// Margem fica numa caixa por fora do bloco: vale igual para todo tipo, e o bloco sem margem sai com o HTML de antes.
+export function BlockView(props: BlockViewProps) {
+  const look = resolveStyle(props.blockStyles, props.block);
+  const margin = marginCss(look);
+  const content = <BlockContent {...props} look={look} />;
+  return margin ? (
+    <div data-q-margin="" className="flow-root" style={margin}>
+      {content}
+    </div>
+  ) : (
+    content
+  );
+}
+
+function BlockContent({ block, ctx, cloudName, priority, blockStyles, locale, buttons, stepId, dispatch, groupLabel, loopPreview, runtime, isLast, look }: BlockViewProps & { look: BlockStyle | undefined }) {
   switch (block.type) {
     case "title": {
       const { style, className } = boxed(look);
@@ -329,9 +351,17 @@ function ColumnsView({ block, ctx, cloudName, blockStyles, locale, look, loopPre
     <div className={cx("grid", className)} style={{ ...style, gridTemplateColumns: template, gap: block.gap }}>
       {block.columns.map((column, i) => (
         <div key={i} className="grid min-w-0 content-start gap-4">
-          {column.map((inner) => (
-            <BlockView key={inner.id} block={inner} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} loopPreview={loopPreview} />
-          ))}
+          {column.map((inner) => {
+            const view = <BlockView key={inner.id} block={inner} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} loopPreview={loopPreview} />;
+            // Na prévia do Studio, cada bloco da coluna é um elemento que se escolhe com um clique.
+            return loopPreview ? (
+              <div key={inner.id} data-block-id={inner.id} className="min-w-0">
+                {view}
+              </div>
+            ) : (
+              view
+            );
+          })}
         </div>
       ))}
     </div>
@@ -425,6 +455,9 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   const footer = visible.filter((b) => isFooterBlock(b, blockStyles) && !isCornerBadge(b));
   const corners = visible.filter(isCornerBadge);
   const inline = visible.filter((b) => !isFixedBlock(b) && !isFooterBlock(b, blockStyles) && !isCornerBadge(b));
+  // "No começo" vem antes dos outros; "No fim" vai para um grupo empurrado para o fim da etapa.
+  const ending = inline.filter((b) => placementOf(b, blockStyles) === "fim");
+  const flowing = [...inline.filter((b) => placementOf(b, blockStyles) === "inicio"), ...inline.filter((b) => placementOf(b, blockStyles) === "fluxo")];
   // O contador, na última etapa, leva ao checkout da oferta dele; o formulário envia mesmo no fim.
   const kind = interactiveOf(step)?.kind;
   const timerOffer = kind === "timer" ? runtime.offers.find((o) => o.id === timerOf(step)?.offerId) : undefined;
@@ -468,31 +501,41 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
   // Com Carregamento, o botão que avança não aparece: a etapa segue sozinha.
   const shown = (b: Block) => !(b.type === "button" && b.action.type === "advance" && ((isLast && !lastButton) || kind === "loading"));
 
+  const renderInline = (block: Block, priority: boolean) => (
+    <BlockView
+      key={block.id}
+      block={block}
+      ctx={ctx}
+      cloudName={cloudName}
+      priority={priority}
+      blockStyles={blockStyles}
+      locale={locale}
+      buttons={buttons}
+      stepId={step.id}
+      dispatch={dispatch}
+      groupLabel={titleOf(step) ?? step.name}
+      runtime={runtime}
+      isLast={isLast}
+    />
+  );
+
   return (
     <StepFlowContext.Provider value={flowApi}>
-      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={FONT_VARS}>
-        {inline.filter(shown).map((block, i) => (
-          <BlockView
-            key={block.id}
-            block={block}
-            ctx={ctx}
-            cloudName={cloudName}
-            priority={isFirst && i < 2}
-            blockStyles={blockStyles}
-            locale={locale}
-            buttons={buttons}
-            stepId={step.id}
-            dispatch={dispatch}
-            groupLabel={titleOf(step) ?? step.name}
-            runtime={runtime}
-            isLast={isLast}
-          />
-        ))}
+      <div className={cx("relative grid gap-4", step.verticalAlign === "center" && "my-auto content-center")} style={step.gap === undefined ? FONT_VARS : { ...FONT_VARS, gap: step.gap }}>
+        {flowing.filter(shown).map((block, i) => renderInline(block, isFirst && i < 2))}
         <FixedLayer blocks={visible.filter(isFixedBlock)} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} />
       </div>
+      {ending.some(shown) && (
+        <div className="mt-auto grid pt-4" style={{ gap: step.gap ?? 16 }}>
+          {ending.filter(shown).map((block) => renderInline(block, false))}
+        </div>
+      )}
       <CornerBadges badges={corners} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} raised={footer.some(shown) || autoButton} />
       {footer.some(shown) ? (
-        <div className="sticky bottom-0 -mx-4 mt-auto grid gap-2 bg-gradient-to-t from-[var(--q-bg)] via-[var(--q-bg)] to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div
+          // Com grupo "No fim", ele já ocupa o espaço livre: o rodapé só gruda embaixo.
+          className={`sticky bottom-0 -mx-4 ${ending.some(shown) ? "" : "mt-auto "}grid gap-2 bg-gradient-to-t from-[var(--q-bg)] via-[var(--q-bg)] to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]`}
+        >
           {footer.filter(shown).map((block) => (
             <BlockView key={block.id} block={block} ctx={ctx} cloudName={cloudName} blockStyles={blockStyles} locale={locale} buttons={buttons} />
           ))}
@@ -501,7 +544,7 @@ export function BlocksView({ step, ctx, dispatch, cloudName, isFirst, isLast, ru
       ) : (
         autoButton && (
           // Sem bloco no rodapé: o mesmo botão preso de antes.
-          <StickyCta disabled={!current.ready || current.busy} aria-busy={current.busy || undefined} onClick={advance}>
+          <StickyCta pushed={ending.some(shown)} disabled={!current.ready || current.busy} aria-busy={current.busy || undefined} onClick={advance}>
             {autoLabel}
           </StickyCta>
         )

@@ -8,7 +8,7 @@ import { defaultPhoneCountry, normalizeLead, type LeadErrors, type LeadInput } f
 import type { RuntimeContext } from "../step-view-props";
 import type { Block } from "./schema";
 import { useStepFlow } from "./step-flow";
-import { animationClass, blockBoxCss, textStyleCss, type BlockStyle } from "./style";
+import { animationClass, blockBoxCss, legacySpace, textStyleCss, type BlockStyle } from "./style";
 
 type LeadFormBlock = Extract<Block, { type: "leadForm" }>;
 
@@ -72,12 +72,13 @@ export default function LeadFormBlockView({ block, stepId, ctx, dispatch, runtim
   }, [ready, status, submit, register]);
 
   // Estilo vale para cada campo.
-  const fieldCss = look ? { ...blockBoxCss({ ...look, width: undefined, position: undefined }), ...textStyleCss({ ...look, spaceAbove: undefined, spaceBelow: undefined }) } : undefined;
+  const legacy = legacySpace(look);
+  const fieldCss = look ? { ...blockBoxCss({ ...look, width: undefined, alignSelf: undefined, position: undefined }), ...textStyleCss({ ...look, spaceAbove: undefined, spaceBelow: undefined }) } : undefined;
   return (
     <form
       noValidate
       className={animationClass(look) || undefined}
-      style={look?.spaceAbove || look?.spaceBelow ? { marginTop: look.spaceAbove, marginBottom: look.spaceBelow } : undefined}
+      style={legacy.top || legacy.bottom ? { marginTop: legacy.top, marginBottom: legacy.bottom } : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         if (ready) void submit();

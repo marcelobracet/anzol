@@ -110,6 +110,7 @@ export function Preview({
                 chrome={chrome}
                 blockStyles={doc.theme.blockStyles}
                 offerIds={doc.offers.map((o) => o.id)}
+                isLast={playable.length > 0 && at === playable.length - 1 && playable[at]?.id === selectedId}
                 locale={locale}
                 {...blocks}
               />

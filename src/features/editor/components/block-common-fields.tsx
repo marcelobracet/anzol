@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Block } from "@/features/steps/blocks/schema";
-import { BLOCK_ANIMATIONS, BLOCK_SHADOWS, type BlockRules, type BlockStyle } from "@/features/steps/blocks/style";
+import { BLOCK_ALIGNS, BLOCK_ANIMATIONS, BLOCK_SHADOWS, type BlockRules, type BlockStyle } from "@/features/steps/blocks/style";
 import { CheckboxField, NumberField, OptionalColorField, Section, SegmentedField, SelectField } from "./fields";
 
 // Pergunta que pode servir de regra: etapa antiga ou de blocos com Opções.
@@ -42,7 +42,6 @@ export function BoxStyleFields({ block, style, onChange, onApplyToAll }: BoxProp
   const set = (patch: Partial<BlockStyle>) => onChange(clean({ ...s, ...patch }));
   const isMedia = block.type === "media";
   const isButton = block.type === "button";
-  const position = s.position?.mode === "rodape" ? "rodape" : "fluxo";
   return (
     <Section title="Caixa do bloco">
       <OptionalColorField label="Fundo" value={s.background === "tema" ? undefined : s.background} fallback="do tema" onChange={(background) => set({ background })} />
@@ -52,11 +51,12 @@ export function BoxStyleFields({ block, style, onChange, onApplyToAll }: BoxProp
           <OptionalColorField label="Fundo desativado" value={s.disabledBackground === "tema" ? undefined : s.disabledBackground} fallback="o mesmo, apagado" onChange={(disabledBackground) => set({ disabledBackground })} />
         </>
       )}
-      <div className="grid grid-cols-3 gap-2">
-        {!isMedia && <NumberField label="Largura (%)" value={s.width} min={20} max={100} onChange={(width) => set({ width: clampInt(width, 20, 100) })} />}
-        {!isMedia && <NumberField label="Altura mín. (px)" value={s.minHeight} min={24} max={400} onChange={(minHeight) => set({ minHeight: clampInt(minHeight, 24, 400) })} />}
-        <NumberField label="Espaço interno" value={s.padding} min={0} max={64} onChange={(padding) => set({ padding: clampInt(padding, 0, 64) })} />
-      </div>
+      {!isMedia && (
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField label="Largura (%)" value={s.width} min={20} max={100} onChange={(width) => set({ width: clampInt(width, 20, 100) })} />
+          <NumberField label="Altura mín. (px)" value={s.minHeight} min={24} max={400} onChange={(minHeight) => set({ minHeight: clampInt(minHeight, 24, 400) })} />
+        </div>
+      )}
       {!isMedia && (
         <div className="grid grid-cols-3 gap-2">
           <NumberField label="Cantos (px)" value={s.radius} min={0} max={64} onChange={(radius) => set({ radius: clampInt(radius, 0, 64) })} />
@@ -82,17 +82,6 @@ export function BoxStyleFields({ block, style, onChange, onApplyToAll }: BoxProp
         </div>
       )}
       <SegmentedField label="Sombra" value={s.shadow ?? "none"} options={BLOCK_SHADOWS.map((v) => ({ value: v, label: SHADOW_LABELS[v] }))} onChange={(shadow) => set({ shadow: shadow === "none" ? undefined : shadow })} />
-      {!isMedia && (
-        <SegmentedField
-          label="Posição"
-          value={position}
-          options={[
-            { value: "fluxo", label: "Na ordem" },
-            { value: "rodape", label: "Presa embaixo" },
-          ]}
-          onChange={(mode) => set({ position: mode === "rodape" ? { mode: "rodape" } : undefined })}
-        />
-      )}
       <SelectField label="Animação" value={s.animation ?? "none"} options={BLOCK_ANIMATIONS.map((v) => ({ value: v, label: ANIMATION_LABELS[v] }))} onChange={(animation) => set({ animation: animation === "none" ? undefined : animation })} />
       <div className="flex flex-wrap gap-1.5 pt-1">
         <button type="button" className="rounded-md border px-2.5 py-1 text-xs hover:bg-muted" onClick={() => (copied = style ? structuredClone(style) : undefined)}>
@@ -124,6 +113,42 @@ export function BoxStyleFields({ block, style, onChange, onApplyToAll }: BoxProp
           </button>
         )}
       </div>
+    </Section>
+  );
+}
+
+const PLACES = [
+  { value: "fluxo", label: "Na ordem" },
+  { value: "inicio", label: "No começo" },
+  { value: "fim", label: "No fim" },
+  { value: "rodape", label: "Presa embaixo" },
+] as const;
+type Place = (typeof PLACES)[number]["value"];
+const PLACE_HINTS: Record<Place, string> = {
+  fluxo: "Fica onde está na lista de blocos.",
+  inicio: "Sobe para o topo da etapa, antes dos outros blocos.",
+  fim: "Desce para o fim da etapa, com o espaço livre em cima. Rola junto com a página.",
+  rodape: "Gruda no rodapé da tela enquanto a pessoa rola, como o botão Continuar.",
+};
+const ALIGN_LABELS: Record<(typeof BLOCK_ALIGNS)[number], string> = { stretch: "Largura toda", start: "Esquerda", center: "Centro", end: "Direita" };
+
+// Onde o bloco fica: na etapa (começo, ordem, fim, preso embaixo) e na linha (esquerda, centro, direita, largura toda).
+export function PlacementFields({ style, onChange }: { style: BlockStyle | undefined; onChange: (style: BlockStyle | undefined) => void }) {
+  const s = style ?? {};
+  const set = (patch: Partial<BlockStyle>) => onChange(clean({ ...s, ...patch }));
+  const mode = s.position?.mode;
+  const place: Place = mode === "inicio" || mode === "fim" || mode === "rodape" ? mode : "fluxo";
+  return (
+    <Section title="Posição">
+      <SegmentedField label="Na etapa" value={place} options={[...PLACES]} onChange={(next) => set({ position: next === "fluxo" ? undefined : { mode: next } })} />
+      <p className="-mt-1 text-xs text-muted-foreground">{PLACE_HINTS[place]}</p>
+      <SegmentedField
+        label="Na linha"
+        value={s.alignSelf ?? "auto"}
+        options={[{ value: "auto", label: "Padrão" }, ...BLOCK_ALIGNS.map((v) => ({ value: v, label: ALIGN_LABELS[v] }))]}
+        onChange={(next) => set({ alignSelf: next === "auto" ? undefined : next })}
+      />
+      {s.alignSelf && s.alignSelf !== "stretch" && s.width === undefined && <p className="-mt-1 text-xs text-muted-foreground">O bloco encolhe até o conteúdo. Para outra largura, use Largura em Caixa do bloco.</p>}
     </Section>
   );
 }

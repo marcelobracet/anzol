@@ -280,6 +280,8 @@ export function QuizEditor({
               onActiveBlock: (id) => {
                 setActiveBlockId(id);
                 setPanel("step");
+                // Entre lg e 2xl o painel é gaveta: clicar num elemento abre o painel dele.
+                if (id) setDrawerOpen(true);
               },
               onChange: (step) => update(replaceStep(doc, step)),
             }}

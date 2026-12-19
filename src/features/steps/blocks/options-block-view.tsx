@@ -8,7 +8,7 @@ import { DateSelects } from "../question/date-selects";
 import { optionColors } from "../question/question-view";
 import type { Block } from "./schema";
 import { useStepFlow } from "./step-flow";
-import { animationClass, blockBoxCss, textStyleCss, type BlockStyle } from "./style";
+import { animationClass, blockBoxCss, legacySpace, textStyleCss, type BlockStyle } from "./style";
 
 type OptionsBlock = Extract<Block, { type: "options" }>;
 
@@ -26,7 +26,7 @@ type Props = {
 function optionCss(look: BlockStyle | undefined, selected: boolean): CSSProperties | undefined {
   if (!look) return undefined;
   const background = selected && look.pressedBackground && look.pressedBackground !== "tema" ? look.pressedBackground : look.background;
-  const box = blockBoxCss({ ...look, background, width: undefined, position: undefined });
+  const box = blockBoxCss({ ...look, background, width: undefined, alignSelf: undefined, position: undefined });
   const text = textStyleCss({ ...look, spaceAbove: undefined, spaceBelow: undefined });
   return box || text ? { ...box, ...text } : undefined;
 }
@@ -48,10 +48,11 @@ export function OptionsBlockView({ block, stepId, ctx, dispatch, cloudName, look
   }, [ready, register]);
   const onDateReady = useCallback((r: boolean) => setDateReady(r), []);
   const select = (optionId: string) => dispatch?.({ type: "select", stepId, optionId });
-  const spacing = { marginTop: look?.spaceAbove, marginBottom: look?.spaceBelow };
+  const legacy = legacySpace(look);
+  const spacing = legacy.top || legacy.bottom ? { marginTop: legacy.top, marginBottom: legacy.bottom } : undefined;
 
   return (
-    <div className={animationClass(look) || undefined} style={look?.spaceAbove || look?.spaceBelow ? spacing : undefined}>
+    <div className={animationClass(look) || undefined} style={spacing}>
       {block.prompt && <p className="text-center text-lg font-bold">{interpolate(block.prompt, ctx)}</p>}
       {isDate && block.date ? (
         <DateSelects step={{ id: stepId, options: block.options }} date={block.date} chosen={chosen[0]} ctx={ctx} dispatch={dispatch ?? (() => {})} onReady={onDateReady} />
