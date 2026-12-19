@@ -28,7 +28,7 @@ export function LoadingForm({ step, onChange, issues, cloudName }: StepFormProps
         addLabel="Mensagem"
         create={() => ({ text: "Nova mensagem", durationMs: 1500 })}
         render={(message, update, i) => (
-          <div className="grid grid-cols-[1fr_6rem] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
             <TextField label="Texto" value={message.text} onChange={(text) => update({ ...message, text })} error={errorAt(issues, "messages", i, "text")} />
             <NumberField
               label="Duração (ms)"

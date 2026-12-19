@@ -88,7 +88,7 @@ export function AnswersSection<T extends Answers>({
             onChange={(autoAdvance) => set({ selection: { ...selection, autoAdvance } })}
           />
         ) : (
-          <div className={`grid gap-3 ${withCtaLabel ? "grid-cols-[1fr_1fr_2fr]" : "grid-cols-2"}`}>
+          <div className={`grid gap-3 ${withCtaLabel ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]" : "grid-cols-2"}`}>
             <NumberField label="Mínimo" min={1} value={selection.min} onChange={(min) => set({ selection: { ...selection, min: min ?? 1 } })} />
             <NumberField label="Máximo" min={1} value={selection.max} onChange={(max) => set({ selection: { ...selection, max } })} />
             {withCtaLabel && (
