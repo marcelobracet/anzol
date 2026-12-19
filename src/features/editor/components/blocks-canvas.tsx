@@ -10,7 +10,7 @@ import { DRAG_MOVE, DRAG_NEW, insertBlock, moveBlockTo } from "@/features/steps/
 import { hasRules } from "@/features/steps/blocks/rules";
 import type { BlockStyles } from "@/features/steps/blocks/style";
 import { INTERACTIVE_BLOCK_TYPES, type Block, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
-import { newBlock } from "@/features/steps/blocks/templates";
+import { needsOffer, newBlock, withOffer } from "@/features/steps/blocks/templates";
 import { optionsOf } from "@/features/steps/interactive";
 import type { Step } from "@/features/steps/schema";
 import { FixedImage } from "./fixed-image";
@@ -43,7 +43,7 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
   const uses = (stepId: string) =>
     blocks.some(
       (b) =>
-        ("variants" in b && b.variants?.some((v) => v.stepId === stepId)) ||
+        (b.type !== "result" && "variants" in b && b.variants?.some((v) => v.stepId === stepId)) ||
         (b.type === "answerCard" && b.questionId === stepId) ||
         (b.rules && "when" in b.rules && b.rules.when?.stepId === stepId),
     );
@@ -66,10 +66,10 @@ export function BlocksCanvas({ step, steps, cloudName, activeBlockId, onActiveBl
     const moveId = e.dataTransfer.getData(DRAG_MOVE);
     // Só um interativo por etapa: soltar um segundo não faz nada.
     if (type && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type) && blocks.some((b) => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type))) return;
-    if (type === "timer" && !offerIds[0]) return;
+    if (type && needsOffer(type) && !offerIds[0]) return;
     if (type) {
       const created = newBlock(type);
-      const block = created.type === "timer" ? { ...created, offerId: offerIds[0] } : created;
+      const block = withOffer(created, offerIds[0]);
       onChange({ ...step, blocks: insertBlock(blocks, index, block) });
       onActiveBlock(block.id);
     } else if (moveId) {

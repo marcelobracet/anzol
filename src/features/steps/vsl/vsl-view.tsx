@@ -72,7 +72,7 @@ function placeholderHint(step: VslStep): string {
   return step.video.provider === "bunny" ? "Bunny sem BUNNY_CDN_HOST configurado." : "";
 }
 
-function VideoPlaceholder({ vertical, label, hint }: { vertical: boolean; label: string; hint?: string }) {
+export function VideoPlaceholder({ vertical, label, hint }: { vertical: boolean; label: string; hint?: string }) {
   return (
     <div
       className={`grid place-items-center rounded-[var(--q-radius)] bg-[var(--q-primary)] p-6 text-center text-[var(--q-on-primary)] shadow-lg ${

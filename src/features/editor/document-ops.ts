@@ -144,6 +144,23 @@ export function removeStep(doc: QuizDocument, id: string): QuizDocument {
 }
 
 // Ids internos (opções, variantes, itens) precisam ser novos para o documento seguir íntegro.
+// Bloco copiado: id novo para ele e para as listas que têm id (opções, variantes, fotos, porcentagens).
+function freshBlock(b: Block): Block {
+  const fresh = <T extends { id: string }>(list: T[]) => list.map((item) => ({ ...item, id: newId() }));
+  switch (b.type) {
+    case "options":
+      return { ...b, id: newId(), options: fresh(b.options) };
+    case "result":
+      return { ...b, id: newId(), variants: fresh(b.variants) };
+    case "testimonials":
+      return { ...b, id: newId(), items: fresh(b.items) };
+    case "percentages":
+      return { ...b, id: newId(), items: fresh(b.items) };
+    default:
+      return { ...b, id: newId() };
+  }
+}
+
 function withFreshIds(step: Step): Step {
   const copy = { ...structuredClone(step), id: newId(), name: `${step.name} (cópia)` };
   switch (copy.type) {
@@ -156,7 +173,7 @@ function withFreshIds(step: Step): Step {
     case "blocks":
       return {
         ...copy,
-        blocks: copy.blocks.map((b) => (b.type === "options" ? { ...b, id: newId(), options: b.options.map((o) => ({ ...o, id: newId() })) } : { ...b, id: newId() })),
+        blocks: copy.blocks.map(freshBlock),
       };
     default:
       return copy;

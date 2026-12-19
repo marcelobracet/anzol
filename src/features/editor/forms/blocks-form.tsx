@@ -7,7 +7,8 @@ import { useId, useState } from "react";
 import { ICONS } from "@/features/steps/blocks/blocks-view";
 import { DRAG_NEW, MAX_BLOCKS } from "@/features/steps/blocks/ops";
 import { BLOCK_ICONS, type Block, type BlockIcon, type BlocksStep, type BlockType } from "@/features/steps/blocks/schema";
-import { BLOCK_TEMPLATES, newBlock, templateBlocks, type BlockTemplate } from "@/features/steps/blocks/templates";
+import { BLOCK_TEMPLATES, needsOffer, newBlock, templateBlocks, withOffer, type BlockTemplate } from "@/features/steps/blocks/templates";
+import { videoAsStep } from "@/features/steps/blocks/video-block-view";
 import { newId } from "@/features/steps/shared/primitives";
 import type { Step } from "@/features/steps/schema";
 import type { BlockStyle } from "@/features/steps/blocks/style";
@@ -19,7 +20,10 @@ import { ImageStyleFields, MediaVariantsFields, TextStyleFields, TextVariantsFie
 import { RichTextEditor } from "../components/rich-text-editor";
 import { AnswersSection } from "./question-form";
 import { LeadFieldsEditor } from "./lead-form-form";
-import { optionsOf } from "@/features/steps/interactive";
+import { optionsOf, videoCore } from "@/features/steps/interactive";
+import { ResultForm } from "./result-form";
+import { SocialProofForm } from "./social-proof-form";
+import { VslForm } from "./vsl-form";
 import { INTERACTIVE_BLOCK_TYPES } from "@/features/steps/blocks/schema";
 import type { RuleQuestion } from "../components/block-common-fields";
 import { errorAt } from "../document-ops";
@@ -42,6 +46,9 @@ const BLOCK_LABELS: Record<BlockType, string> = {
   leadForm: "Formulário",
   loading: "Carregamento",
   timer: "Contador",
+  video: "Vídeo",
+  result: "Resultado",
+  testimonials: "Fotos de depoimento",
 };
 const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
 const newBlockVoice = () => (newBlock("voiceNote") as Extract<Block, { type: "voiceNote" }>).voiceNote;
@@ -63,7 +70,7 @@ function summary(block: Block): string {
     case "timeline":
       return block.items.join(" · ");
     case "media":
-      return block.caption ?? (block.media ? "Imagem" : "Sem imagem");
+      return block.caption ?? (block.media || block.externalImage ? "Imagem" : "Sem imagem");
     case "voiceNote":
       return block.voiceNote.audio ? block.voiceNote.senderName : "Sem áudio";
     case "button":
@@ -80,6 +87,12 @@ function summary(block: Block): string {
       return block.messages.map((m) => m.text).join(" · ");
     case "timer":
       return block.title ?? block.expiredText;
+    case "video":
+      return block.video ? `Vídeo · ${block.cta.label}` : "Sem vídeo";
+    case "result":
+      return [block.fallback.title, ...block.variants.map((v) => v.title)].join(" · ");
+    case "testimonials":
+      return block.items.length ? `${block.items.length} foto(s)` : "Sem foto";
   }
 }
 
@@ -205,6 +218,15 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
       return (
         <>
           <MediaField label="Imagem ou GIF" value={block.media} cloudName={cloudName} onChange={(media) => update({ ...block, media })} />
+          {block.externalImage && !block.media && (
+            <div className="grid gap-2 rounded-md border p-2.5">
+              <p className="text-xs text-muted-foreground">Imagem por link, vinda da etapa Informação. Envie uma imagem acima para trocar.</p>
+              <TextField label="Texto alternativo" maxLength={200} value={block.externalImage.alt} onChange={(alt) => update({ ...block, externalImage: { ...block.externalImage!, alt: alt || undefined } })} />
+              <button type="button" className="justify-self-start text-xs text-destructive underline" onClick={() => update({ ...block, externalImage: undefined })}>
+                Tirar a imagem por link
+              </button>
+            </div>
+          )}
           <TextField label="Legenda" value={block.caption} onChange={(caption) => update({ ...block, caption: caption || undefined })} />
           <MediaVariantsFields block={block} onChange={update} questions={questions} cloudName={cloudName} />
         </>
@@ -288,6 +310,34 @@ function BlockFields({ block, update, questions, cloudName, quizId, steps, stepI
           <AnswersSection value={block} set={(patch) => update({ ...block, ...patch })} cloudName={cloudName} />
           <p className="text-xs text-muted-foreground">O texto do botão fica no bloco Botão. Sem ele, a etapa usa o botão automático quando precisa.</p>
         </>
+      );
+    case "video":
+      return (
+        <>
+          <VslForm inBlock step={videoAsStep(block, stepId ?? "")} onChange={(s) => update({ ...block, ...videoCore({ ...block, ...s, type: "video" }), video: s.video })} offers={offers} quizId={quizId} cloudName={cloudName} />
+          <p className="text-xs text-muted-foreground">O botão de compra é o do vídeo e aparece no tempo escolhido. A etapa não ganha o botão automático.</p>
+        </>
+      );
+    case "result":
+      return (
+        <ResultForm
+          inBlock
+          step={{ id: stepId ?? "", type: "result", name: "", hidden: false, variants: block.variants, fallback: block.fallback, voiceNote: block.voiceNote, ctaLabel: "Continuar" }}
+          onChange={(s) => update({ ...block, variants: s.variants, fallback: s.fallback, voiceNote: s.voiceNote })}
+          offers={offers}
+          quizId={quizId}
+          cloudName={cloudName}
+        />
+      );
+    case "testimonials":
+      return (
+        <SocialProofForm
+          inBlock
+          step={{ id: stepId ?? "", type: "socialProof", name: "", hidden: false, layout: block.layout, items: block.items, ctaLabel: "Continuar" }}
+          onChange={(s) => update({ ...block, layout: s.layout, items: s.items })}
+          offers={offers}
+          cloudName={cloudName}
+        />
       );
     case "badge":
       return (
@@ -447,7 +497,7 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
 
   const add = (type: BlockType) => {
     const created = newBlock(type);
-    const block = created.type === "timer" && offers[0] ? { ...created, offerId: offers[0].id } : created;
+    const block = withOffer(created, offers[0]?.id);
     const at = open ? blocks.findIndex((b) => b.id === open) + 1 : blocks.length;
     setBlocks([...blocks.slice(0, at), block, ...blocks.slice(at)]);
     setOpen(block.id);
@@ -551,13 +601,14 @@ export function BlocksForm({ step, onChange, issues, cloudName, quizId, steps = 
           <p className="text-xs text-muted-foreground">Clique para adicionar {open ? "abaixo do bloco aberto" : "no fim"}, ou arraste para a prévia</p>
           <div className="flex flex-wrap gap-1.5">
             {BLOCK_TYPES.map((type) => {
-              const locked = (hasInteractive && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type)) || (type === "timer" && offers.length === 0);
+              const noOffer = needsOffer(type) && offers.length === 0;
+              const locked = (hasInteractive && (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(type)) || noOffer;
               return (
               <button
                 key={type}
                 type="button"
                 disabled={locked}
-                title={locked ? "Esta etapa já tem um bloco interativo. Para usar outro, apague o atual ou crie outra etapa." : "Clique para adicionar ou arraste para a prévia"}
+                title={noOffer ? "Cadastre uma oferta na aba Ofertas para usar este bloco." : locked ? "Esta etapa já tem um bloco interativo. Para usar outro, apague o atual ou crie outra etapa." : "Clique para adicionar ou arraste para a prévia"}
                 draggable={!locked}
                 onDragStart={(e) => {
                   e.dataTransfer.setData(DRAG_NEW, type);

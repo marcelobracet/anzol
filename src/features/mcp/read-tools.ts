@@ -261,7 +261,7 @@ export const READ_TOOLS = {
     async run(args, { deps }) {
       const quiz = await loadQuiz(deps, args.quizId);
       const r = await report(deps, quiz, queryOf(args, deps.now()));
-      return { videos: r.retentions.map(({ step, retention }) => ({ stepId: step.id, etapa: step.name, cta_em_segundos: step.cta.showAt, ...retention })) };
+      return { videos: r.retentions.map(({ step, ctaAt, retention }) => ({ stepId: step.id, etapa: step.name, cta_em_segundos: ctaAt, ...retention })) };
     },
   }),
 

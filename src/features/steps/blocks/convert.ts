@@ -98,6 +98,53 @@ function fromOfferTimer(step: Extract<Step, { type: "offerTimer" }>): Conversion
   return { step: { ...base(step), type: "blocks", verticalAlign: "center", blocks }, notes: [] };
 }
 
+function fromInfo(step: Extract<Step, { type: "info" }>): Conversion {
+  const blocks: Block[] = [];
+  if (step.media) blocks.push(block<Extract<Block, { type: "media" }>>({ type: "media", media: step.media } as B<"media">));
+  blocks.push(block<Extract<Block, { type: "title" }>>({ type: "title", text: step.title } as B<"title">));
+  if (step.voiceNote) blocks.push(block<Extract<Block, { type: "voiceNote" }>>({ type: "voiceNote", voiceNote: step.voiceNote } as B<"voiceNote">));
+  if (step.body) blocks.push(block<Extract<Block, { type: "text" }>>({ type: "text", body: step.body } as B<"text">));
+  // A imagem de baixo é do R2, só com URL: vai em externalImage, que o bloco usa quando não há mídia.
+  if (step.below?.imageUrl) {
+    const externalImage = { url: step.below.imageUrl, ...(step.below.imageAlt ? { alt: step.below.imageAlt } : {}) };
+    blocks.push(block<Extract<Block, { type: "media" }>>({ type: "media", externalImage } as B<"media">));
+  }
+  if (step.below?.text) blocks.push(block<Extract<Block, { type: "text" }>>({ type: "text", body: step.below.text } as B<"text">));
+  blocks.push(button(step.ctaLabel));
+  return { step: { ...base(step), type: "blocks", blocks }, notes: [] };
+}
+
+function fromSocialProof(step: Extract<Step, { type: "socialProof" }>): Conversion {
+  const notes: string[] = [];
+  plainToRich("Título", step.title, notes);
+  const blocks: Block[] = [];
+  if (step.title) blocks.push(block<Extract<Block, { type: "title" }>>({ type: "title", text: step.title } as B<"title">));
+  blocks.push(block<Extract<Block, { type: "testimonials" }>>({ type: "testimonials", layout: step.layout, items: step.items } as B<"testimonials">));
+  blocks.push(button(step.ctaLabel));
+  return { step: { ...base(step), type: "blocks", blocks }, notes };
+}
+
+function fromResult(step: Extract<Step, { type: "result" }>): Conversion {
+  const result = { type: "result", variants: step.variants, fallback: step.fallback, ...(step.voiceNote ? { voiceNote: step.voiceNote } : {}) };
+  // Na última etapa o botão que avança não aparece, como hoje.
+  return { step: { ...base(step), type: "blocks", blocks: [block<Extract<Block, { type: "result" }>>(result as B<"result">), button(step.ctaLabel)] }, notes: [] };
+}
+
+function fromVsl(step: Extract<Step, { type: "vsl" }>): Conversion {
+  const notes: string[] = [];
+  plainToRich("Headline", step.headline, notes);
+  plainToRich("Descrição", step.subheadline, notes);
+  if (step.liveViewers.enabled && (step.headline || step.subheadline)) notes.push("“N assistindo agora” passa a ficar junto do vídeo, abaixo do título.");
+  const blocks: Block[] = [];
+  if (step.headline) blocks.push(block<Extract<Block, { type: "title" }>>({ type: "title", text: step.headline, style: { size: 24, weight: 800, align: "center" } } as B<"title">));
+  if (step.subheadline) blocks.push(block<Extract<Block, { type: "text" }>>({ type: "text", body: step.subheadline, style: { align: "center" } } as B<"text">));
+  const { banner, bannerStyle, pauseScreen, unmuteButton, aspect, accentColor, pageBackground, progressBar, cta, toast, liveViewers, video } = step;
+  const optional = Object.fromEntries(Object.entries({ banner, accentColor, pageBackground, video }).filter(([, v]) => v !== undefined));
+  // O botão de compra é o cta do vídeo (com showAt): não vira bloco Botão.
+  blocks.push(block<Extract<Block, { type: "video" }>>({ type: "video", ...optional, bannerStyle, pauseScreen, unmuteButton, aspect, progressBar, cta, toast, liveViewers } as B<"video">));
+  return { step: { ...base(step), type: "blocks", blocks }, notes };
+}
+
 /**
  * "Converter em Blocos": mesma etapa (mesmo stepId e ids de opções), agora montada com blocos.
  * Pura: não mexe na entrada. Etapa de blocos volta igual. Tipos ainda sem bloco equivalente devolvem `undefined`.
@@ -114,6 +161,14 @@ export function convertToBlocks(step: Step): Conversion | undefined {
       return fromLeadForm(step);
     case "offerTimer":
       return fromOfferTimer(step);
+    case "info":
+      return fromInfo(step);
+    case "socialProof":
+      return fromSocialProof(step);
+    case "result":
+      return fromResult(step);
+    case "vsl":
+      return fromVsl(step);
     default:
       return undefined;
   }

@@ -170,6 +170,14 @@ describe("vsl_progress (retenção do vídeo)", () => {
     expect(deps.events).toHaveLength(0);
   });
 
+  it("aceita o progresso de uma VSL convertida em Blocos (bloco Vídeo, mesmo stepId)", async () => {
+    const base = QuizDocument.parse(fullDocumentInput());
+    const converted = { ...base, steps: base.steps.map((s) => (s.id === "vsl_1" ? convertToBlocks(s)!.step : s)) };
+    deps.loadQuiz = vi.fn().mockResolvedValue({ ...quiz(), document: QuizDocument.parse(converted) });
+    expect(await createTrackService(deps).track(request(progress()))).toMatchObject({ success: true });
+    expect(deps.events[0]).toMatchObject({ type: "vsl_progress", stepId: "vsl_1", videoSecond: 30 });
+  });
+
   it("outros eventos guardam videoSecond nulo mesmo se o cliente mandar", async () => {
     await createTrackService(deps).track(request(body({ type: "step_view", stepId: "vsl_1", videoSecond: 30 })));
     expect(deps.events[0]).toMatchObject({ type: "step_view", videoSecond: null });

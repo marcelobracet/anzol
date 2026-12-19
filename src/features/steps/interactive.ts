@@ -1,10 +1,11 @@
-import type { Block, BlocksStep } from "./blocks/schema";
+import { INTERACTIVE_BLOCK_TYPES, type Block, type BlocksStep, type InteractiveBlockType } from "./blocks/schema";
 import type { LeadFormCore } from "./lead-form/schema";
 import type { LoadingCore } from "./loading/schema";
 import type { OfferTimerCore } from "./offer-timer/schema";
 import type { QuestionCore } from "./question/schema";
 import type { ResultCore } from "./result/schema";
 import type { Step } from "./schema";
+import type { VideoMedia } from "./shared/primitives";
 import type { VslCore } from "./vsl/schema";
 
 // O núcleo interativo de uma etapa: o que a pessoa responde, preenche ou assiste.
@@ -24,9 +25,23 @@ export function mainButtonLabel(step: BlocksStep): string {
 }
 
 // O bloco interativo da etapa de blocos (no máximo um).
-type InteractiveBlock = Extract<Block, { type: "options" | "leadForm" | "loading" | "timer" }>;
+type InteractiveBlock = Extract<Block, { type: InteractiveBlockType }>;
 export function interactiveBlockOf(step: BlocksStep): InteractiveBlock | undefined {
-  return step.blocks.find((b): b is InteractiveBlock => b.type === "options" || b.type === "leadForm" || b.type === "loading" || b.type === "timer");
+  return step.blocks.find((b): b is InteractiveBlock => (INTERACTIVE_BLOCK_TYPES as readonly string[]).includes(b.type));
+}
+
+// Os campos do player no bloco de vídeo (sem o arquivo, o estilo e as regras do bloco).
+export function videoCore(block: Extract<Block, { type: "video" }>): VslCore {
+  const { banner, bannerStyle, pauseScreen, unmuteButton, aspect, accentColor, pageBackground, progressBar, cta, toast, liveViewers } = block;
+  return { banner, bannerStyle, pauseScreen, unmuteButton, aspect, accentColor, pageBackground, progressBar, cta, toast, liveViewers };
+}
+
+// Vídeo do bloco ou da etapa VSL: o arquivo em si ficou fora do Core.
+export function videoMediaOf(step: Step): VideoMedia | undefined {
+  if (step.type === "vsl") return step.video;
+  if (step.type !== "blocks") return undefined;
+  const block = interactiveBlockOf(step);
+  return block?.type === "video" ? block.video : undefined;
 }
 
 function blocksInteractive(step: BlocksStep): Interactive | undefined {
@@ -39,6 +54,10 @@ function blocksInteractive(step: BlocksStep): Interactive | undefined {
       return { kind: "loading", core: { messages: block.messages } };
     case "timer":
       return { kind: "timer", core: { offerId: block.offerId, expiredText: block.expiredText, ctaLabel: mainButtonLabel(step) } };
+    case "result":
+      return { kind: "result", core: { variants: block.variants, fallback: block.fallback, voiceNote: block.voiceNote, ctaLabel: mainButtonLabel(step) } };
+    case "video":
+      return { kind: "video", core: videoCore(block) };
     case "options":
       break;
   }
@@ -103,7 +122,12 @@ const stripMarks = (text: string) => text.replace(/==|\*\*/g, "").trim();
 export function titleOf(step: Step): string | undefined {
   if (step.type === "blocks") {
     const title = step.blocks.find((b) => b.type === "title");
-    return title?.type === "title" ? stripMarks(title.text) || undefined : undefined;
+    if (title?.type === "title") return stripMarks(title.text) || undefined;
+    // Sem bloco Título: o do contador ou o do resultado padrão.
+    const block = interactiveBlockOf(step);
+    if (block?.type === "timer") return block.title || undefined;
+    if (block?.type === "result") return block.fallback.title || undefined;
+    return undefined;
   }
   return "title" in step && typeof step.title === "string" && step.title ? step.title : undefined;
 }

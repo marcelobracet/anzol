@@ -16,6 +16,9 @@ import { OptionsBlockView } from "./options-block-view";
 import { PercentagesView, reducedMotionNow } from "./percentages-view";
 import { LoadingBlockView } from "./loading-block-view";
 import { TimerBlockView } from "./timer-block-view";
+import { ResultBlockView } from "./result-block-view";
+import { TestimonialsView } from "./testimonials-view";
+import { VideoBlockView } from "./video-block-view";
 import type { RuntimeContext } from "../step-view-props";
 
 // Formulário em arquivo separado, como a etapa de hoje: a validação de telefone pesa e só ele usa.
@@ -102,6 +105,7 @@ export const pickMedia = (block: MediaBlock, ctx: InterpolationContext) => pickV
 
 function MediaBlockView({ block, ctx, cloudName, priority, fixed, look }: { block: MediaBlock; ctx: InterpolationContext; cloudName?: string; priority?: boolean; fixed: boolean; look?: BlockStyle }) {
   const media = pickMedia(block, ctx);
+  if (!media && block.externalImage) return <ExternalImage image={block.externalImage} caption={block.caption} ctx={ctx} look={look} />;
   if (!media) return null;
   // Na mídia, o texto do estilo vale para a legenda; a caixa (fundo, espaço, sombra) para o bloco.
   const caption = block.caption && (
@@ -136,6 +140,18 @@ function MediaBlockView({ block, ctx, cloudName, priority, fixed, look }: { bloc
         </div>
       </div>
       {caption}
+    </figure>
+  );
+}
+
+// Imagem só com URL (R2), como a de baixo do áudio na etapa Informação. Sem otimizador do Cloudinary.
+function ExternalImage({ image, caption, ctx, look }: { image: NonNullable<MediaBlock["externalImage"]>; caption?: string; ctx: InterpolationContext; look?: BlockStyle }) {
+  const box = look ? blockBoxCss({ background: look.background, padding: look.padding, shadow: look.shadow }) : undefined;
+  return (
+    <figure className={animationClass(look) || undefined} style={box}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- imagem do R2 (sem otimizador do Cloudinary) */}
+      <img src={image.url} alt={image.alt ?? ""} loading="lazy" className="w-full rounded-[var(--q-radius)] object-cover" />
+      {caption && <figcaption className="mt-2 text-sm opacity-70">{interpolate(caption, ctx)}</figcaption>}
     </figure>
   );
 }
@@ -272,6 +288,12 @@ export function BlockView({ block, ctx, cloudName, priority, blockStyles, locale
       return <LoadingBlockView block={block} ctx={ctx} dispatch={dispatch} embedded={runtime?.embedded ?? true} isLast={isLast} look={look} />;
     case "timer":
       return <TimerBlockView block={block} ctx={ctx} offers={runtime?.offers} locale={locale} look={look} />;
+    case "video":
+      return <VideoBlockView block={block} stepId={stepId ?? ""} ctx={ctx} dispatch={dispatch} runtime={runtime} cloudName={cloudName} look={look} />;
+    case "result":
+      return <ResultBlockView block={block} ctx={ctx} cloudName={cloudName} priority={priority} look={look} />;
+    case "testimonials":
+      return <TestimonialsView block={block} ctx={ctx} cloudName={cloudName} look={look} />;
     case "percentages":
       return <PercentagesView block={block} ctx={ctx} look={look} loop={loopPreview} />;
     case "options":
